@@ -5,9 +5,11 @@ import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 
 import { api } from "../../convex/_generated/api";
+import { NoScriptNote } from "~/components/no-script-note";
 import { EMAIL_SIGNUP_CONFIG, getSignupLocale } from "~/lib/email-signup";
 import { readFormString } from "~/lib/form-data";
 import { captureProductEvent } from "~/lib/product-analytics";
+import { useHydrated } from "~/lib/use-hydrated";
 
 type RequestState = {
   message: string | null;
@@ -17,7 +19,9 @@ type RequestState = {
 const idleState: RequestState = { message: null, status: "idle" };
 
 export function EmailSignupForm() {
+  const hydrated = useHydrated();
   const [signupState, setSignupState] = useState<RequestState>(idleState);
+  const [purposeError, setPurposeError] = useState(false);
   const [withdrawalState, setWithdrawalState] =
     useState<RequestState>(idleState);
   const hasOpened = useRef(false);
@@ -49,10 +53,9 @@ export function EmailSignupForm() {
     const publisherPromotions = formData.get("publisherPromotions") === "on";
 
     if (!productUpdates && !publisherPromotions) {
-      setSignupState({
-        message: "Choose at least one type of email update.",
-        status: "error",
-      });
+      setSignupState(idleState);
+      setPurposeError(true);
+      form.querySelector<HTMLInputElement>("#product-updates")?.focus();
       captureProductEvent("email_signup_failed", {
         failure_stage: "client_validation",
         product_key: EMAIL_SIGNUP_CONFIG.productKey,
@@ -60,11 +63,10 @@ export function EmailSignupForm() {
       return;
     }
 
+    setPurposeError(false);
     setSignupState({ message: null, status: "submitting" });
     captureProductEvent("email_signup_submitted", {
       product_key: EMAIL_SIGNUP_CONFIG.productKey,
-      product_updates: productUpdates,
-      publisher_promotions: publisherPromotions,
     });
 
     try {
@@ -84,8 +86,6 @@ export function EmailSignupForm() {
       });
       captureProductEvent("email_signup_succeeded", {
         product_key: EMAIL_SIGNUP_CONFIG.productKey,
-        product_updates: productUpdates,
-        publisher_promotions: publisherPromotions,
       });
     } catch {
       setSignupState({
@@ -142,164 +142,194 @@ export function EmailSignupForm() {
 
   const isSubmitting = signupState.status === "submitting";
   const isWithdrawing = withdrawalState.status === "submitting";
+  // Before hydration the browser would submit the forms itself.
+  const signupDisabled = !hydrated || isSubmitting;
+  const withdrawalDisabled = !hydrated || isWithdrawing;
 
   return (
     <section
       aria-labelledby="email-signup-title"
-      className="homepage-fade mt-12 border-t border-[var(--surface-border)] pt-8 [animation-delay:540ms]"
+      className="split border-t border-[var(--surface-border)] py-14 sm:py-20"
       id="email-updates"
     >
-      <p className="text-xs font-medium tracking-[0.24em] text-[var(--text-muted)] uppercase">
-        Email updates
-      </p>
-      <h2
-        className="mt-3 text-lg text-[var(--text-primary)]"
-        id="email-signup-title"
-      >
-        Choose what you want to hear about
-      </h2>
-      <p className="mt-3 text-sm leading-6 text-[var(--text-subtle)]">
-        Both choices are optional, start unchecked, and can be changed or
-        withdrawn at any time. The site works the same without signing up.
-      </p>
-
-      <form
-        className="ph-no-capture mt-6 space-y-5"
-        onFocusCapture={handleFormFocus}
-        onSubmit={handleSignup}
-      >
-        <div>
-          <label
-            className="block text-sm text-[var(--text-primary)]"
-            htmlFor="signup-email"
-          >
-            Email address
-          </label>
-          <input
-            aria-describedby="signup-email-help"
-            autoComplete="email"
-            className="homepage-input mt-2 w-full"
-            disabled={isSubmitting}
-            id="signup-email"
-            maxLength={254}
-            name="email"
-            required
-            type="email"
-          />
-          <p
-            className="mt-2 text-xs leading-5 text-[var(--text-muted)]"
-            id="signup-email-help"
-          >
-            Stored in Convex only for the choices below. It is not sent to
-            analytics or Discord.
-          </p>
-        </div>
-
-        <fieldset
-          aria-describedby="signup-purpose-help signup-purpose-error"
-          className="space-y-3"
+      <div>
+        <p className="text-sm text-[var(--text-muted)]">Email updates</p>
+        <h2
+          className="mt-2 text-2xl leading-tight font-semibold tracking-[-0.03em]"
+          id="email-signup-title"
         >
-          <legend className="text-sm text-[var(--text-primary)]">
-            Email purposes
-          </legend>
-          <p
-            className="text-xs leading-5 text-[var(--text-muted)]"
-            id="signup-purpose-help"
-          >
-            Select at least one. Each consent is separate. Saving replaces the
-            current choices for this address, so an unchecked purpose is
-            withdrawn.
-          </p>
-          <ConsentChoice
-            description="News about a3.lol and Alec’s €100k app challenge."
-            disabled={isSubmitting}
-            id="product-updates"
-            label="a3.lol product updates"
-            name="productUpdates"
-          />
-          <ConsentChoice
-            description="Launches and promotions for other Alec Schneider Solutions apps."
-            disabled={isSubmitting}
-            id="publisher-promotions"
-            label="Other product announcements"
-            name="publisherPromotions"
-          />
-        </fieldset>
-
-        <p className="text-xs leading-6 text-[var(--text-muted)]">
-          By selecting a purpose and submitting, you consent to that specific
-          marketing use under Article 6(1)(a) GDPR. Collection is live, but
-          email sending is not: records remain unverified until a double-opt-in
-          system is added. Read the{" "}
-          <Link
-            className="text-[var(--text-primary)] underline decoration-white/30 underline-offset-4"
-            href="/privacy#email-updates"
-          >
-            privacy notice
-          </Link>
-          .
+          Choose what you want to hear about
+        </h2>
+        <p className="mt-4 text-sm leading-6 text-[var(--text-subtle)]">
+          Both choices are optional, start unchecked, and can be changed or
+          withdrawn at any time. The site works the same without signing up.
         </p>
+      </div>
 
-        <button
-          className="homepage-button"
-          disabled={isSubmitting}
-          type="submit"
-        >
-          {isSubmitting ? "saving..." : "save email choices"}
-        </button>
-
-        <p
-          aria-live="polite"
-          className="min-h-6 text-sm text-[var(--text-subtle)]"
-          id="signup-purpose-error"
-          role="status"
-        >
-          {signupState.message}
-        </p>
-      </form>
-
-      <details className="mt-6 border-t border-[var(--surface-border)] pt-5">
-        <summary className="cursor-pointer text-sm text-[var(--text-primary)] underline decoration-white/30 underline-offset-4">
-          Withdraw both email consents
-        </summary>
+      <div className="max-w-xl">
         <form
-          className="ph-no-capture mt-5 space-y-4"
-          onSubmit={handleWithdrawal}
+          className="ph-no-capture space-y-5"
+          method="post"
+          onFocusCapture={handleFormFocus}
+          onSubmit={handleSignup}
         >
+          <NoScriptNote />
           <div>
             <label
               className="block text-sm text-[var(--text-primary)]"
-              htmlFor="withdrawal-email"
+              htmlFor="signup-email"
             >
-              Registered email address
+              Email address
             </label>
             <input
+              aria-describedby="signup-email-help"
               autoComplete="email"
               className="homepage-input mt-2 w-full"
-              disabled={isWithdrawing}
-              id="withdrawal-email"
+              disabled={signupDisabled}
+              id="signup-email"
               maxLength={254}
-              name="withdrawalEmail"
+              name="email"
               required
               type="email"
             />
+            <p
+              className="mt-2 text-[13px] leading-5 text-[var(--text-muted)]"
+              id="signup-email-help"
+            >
+              Stored in Convex only for the choices below. It is not sent to
+              analytics or Discord.
+            </p>
           </div>
+
+          <fieldset
+            aria-describedby={
+              purposeError
+                ? "signup-purpose-help signup-purpose-error"
+                : "signup-purpose-help"
+            }
+            className="space-y-3"
+            onChange={() => setPurposeError(false)}
+          >
+            <legend className="text-sm text-[var(--text-primary)]">
+              Email purposes
+            </legend>
+            <p
+              className="text-[13px] leading-5 text-[var(--text-muted)]"
+              id="signup-purpose-help"
+            >
+              Select at least one. Each consent is separate. Saving replaces the
+              current choices for this address, so an unchecked purpose is
+              withdrawn.
+            </p>
+            <ConsentChoice
+              description="News about a3.lol and Alec’s €100k app challenge."
+              disabled={signupDisabled}
+              id="product-updates"
+              label="a3.lol product updates"
+              name="productUpdates"
+            />
+            <ConsentChoice
+              description="Launches and promotions for other Alec Schneider Solutions apps."
+              disabled={signupDisabled}
+              id="publisher-promotions"
+              label="Other product announcements"
+              name="publisherPromotions"
+            />
+            {purposeError ? (
+              <p
+                className="border-l-2 border-[var(--danger)] pl-3 text-sm leading-6 text-[var(--danger)]"
+                id="signup-purpose-error"
+                role="alert"
+              >
+                Choose at least one type of email update.
+              </p>
+            ) : null}
+          </fieldset>
+
+          <p className="text-[13px] leading-6 text-[var(--text-muted)]">
+            By selecting a purpose and submitting, you consent to that specific
+            marketing use under Article 6(1)(a) GDPR. Collection is live, but
+            email sending is not: records remain unverified until a
+            double-opt-in system is added. Read the{" "}
+            <Link
+              className="text-[var(--text-primary)] underline decoration-white/30 underline-offset-4"
+              href="/privacy#email-updates"
+            >
+              privacy notice
+            </Link>
+            .
+          </p>
+
           <button
-            className="border border-white/20 px-4 py-3 text-sm text-[var(--text-primary)] transition hover:border-white/40 disabled:opacity-70"
-            disabled={isWithdrawing}
+            className="homepage-button"
+            disabled={signupDisabled}
             type="submit"
           >
-            {isWithdrawing ? "withdrawing..." : "withdraw email consent"}
+            {isSubmitting ? "saving..." : "save email choices"}
           </button>
+
           <p
             aria-live="polite"
-            className="min-h-6 text-sm text-[var(--text-subtle)]"
+            className={`min-h-6 text-sm leading-6 ${
+              signupState.status === "error"
+                ? "text-[var(--danger)]"
+                : "text-[var(--text-primary)]"
+            }`}
             role="status"
           >
-            {withdrawalState.message}
+            {signupState.message}
           </p>
         </form>
-      </details>
+
+        <details className="mt-6 border-t border-[var(--surface-border)] pt-5">
+          <summary className="cursor-pointer py-3 text-sm leading-5 underline decoration-white/40 underline-offset-4">
+            Withdraw both email consents
+          </summary>
+          <form
+            className="ph-no-capture mt-5 space-y-4"
+            method="post"
+            onSubmit={handleWithdrawal}
+          >
+            <NoScriptNote />
+            <div>
+              <label
+                className="block text-sm text-[var(--text-primary)]"
+                htmlFor="withdrawal-email"
+              >
+                Registered email address
+              </label>
+              <input
+                autoComplete="email"
+                className="homepage-input mt-2 w-full"
+                disabled={withdrawalDisabled}
+                id="withdrawal-email"
+                maxLength={254}
+                name="withdrawalEmail"
+                required
+                type="email"
+              />
+            </div>
+            <button
+              className="min-h-11 border border-[var(--control-border)] px-4 text-sm transition-colors hover:border-[var(--signal)] hover:text-[var(--signal)] disabled:opacity-70"
+              disabled={withdrawalDisabled}
+              type="submit"
+            >
+              {isWithdrawing ? "withdrawing..." : "withdraw email consent"}
+            </button>
+            <p
+              aria-live="polite"
+              className={`min-h-6 text-sm leading-6 ${
+                withdrawalState.status === "error"
+                  ? "text-[var(--danger)]"
+                  : "text-[var(--text-primary)]"
+              }`}
+              role="status"
+            >
+              {withdrawalState.message}
+            </p>
+          </form>
+        </details>
+      </div>
     </section>
   );
 }
@@ -319,11 +349,11 @@ function ConsentChoice({
 }) {
   return (
     <label
-      className="flex cursor-pointer items-start gap-3 border border-[var(--surface-border)] bg-[var(--surface)] p-4 transition hover:border-white/25"
+      className="flex cursor-pointer items-start gap-3 border border-[var(--control-border)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--signal)]"
       htmlFor={id}
     >
       <input
-        className="mt-1 size-4 shrink-0 accent-cyan-400"
+        className="size-5 shrink-0 accent-[var(--signal)]"
         disabled={disabled}
         id={id}
         name={name}
@@ -333,7 +363,7 @@ function ConsentChoice({
         <span className="block text-sm text-[var(--text-primary)]">
           {label}
         </span>
-        <span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">
+        <span className="mt-1 block text-[13px] leading-5 text-[var(--text-muted)]">
           {description}
         </span>
       </span>

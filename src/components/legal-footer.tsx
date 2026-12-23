@@ -10,13 +10,13 @@ const legalLinks = [
 
 export function LegalFooter() {
   return (
-    <footer className="border-t border-[var(--surface-border)] px-6 py-8 text-xs text-[var(--text-muted)]">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <footer className="border-t border-[var(--surface-border)] py-6 text-[13px] text-[var(--text-muted)]">
+      <div className="shell flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <p>Alec Schneider Solutions</p>
-        <nav aria-label="Legal and support" className="flex flex-wrap gap-4">
+        <nav aria-label="Legal and support" className="flex flex-wrap gap-x-6">
           {legalLinks.map((link) => (
             <Link
-              className="transition hover:text-[var(--text-primary)]"
+              className="inline-flex min-h-11 items-center transition-colors hover:text-[var(--signal)]"
               href={link.href}
               key={link.href}
             >

@@ -1,11 +1,16 @@
 import { expect, test } from "@playwright/test";
 
+import { heatmapRoutes } from "../src/lib/public-routes";
+
 test.beforeEach(async ({ context, baseURL }) => {
   // Never connect to production or a real backend. The SDK still runs in the
   // browser; only its external transport is replaced.
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === baseURL) return route.continue();
+    // The image optimizer would fetch YouTube thumbnails from the server.
+    if (url.origin === baseURL && url.pathname !== "/_next/image") {
+      return route.continue();
+    }
     if (url.hostname.endsWith(".posthog.com")) {
       return route.fulfill({
         status: 200,
@@ -42,7 +47,9 @@ test("hydrated navigation works without page errors or horizontal overflow", asy
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("alec");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Vibe coding my way to €100,000.",
+  );
   await page
     .getByRole("button", { name: "Decline analytics", exact: true })
     .click();
@@ -129,6 +136,38 @@ test("signup purposes start unchecked and block submission without explicit choi
   ).toBeVisible();
   await page.getByText("Withdraw both email consents", { exact: true }).click();
   await expect(page.getByLabel("Registered email address")).toBeVisible();
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("no form accepts input or can put it in the URL", async ({ page }) => {
+    for (const [route, forms] of [
+      ["/", 2],
+      ["/contact", 1],
+      ["/support", 1],
+    ] as const) {
+      await page.goto(route);
+      await expect(page.locator("form")).toHaveCount(forms);
+      await expect(page.locator("form[method=post]")).toHaveCount(forms);
+      await expect(page.locator("form button[disabled]")).toHaveCount(forms);
+      await expect(
+        page.locator(
+          "form input:not([disabled]), form textarea:not([disabled]), form button:not([disabled])",
+        ),
+      ).toHaveCount(0);
+    }
+  });
+
+  test("pages that send heatmaps have no form", async ({ page }) => {
+    for (const route of heatmapRoutes) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator("form, input, textarea, select")).toHaveCount(
+        0,
+      );
+    }
+  });
 });
 
 test("contact validates required fields and recovers from a mocked backend failure", async ({

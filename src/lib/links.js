@@ -1,5 +1,8 @@
-export const youtubeHref =
-  "https://www.youtube.com/@VibeCodenBis100kEuro?sub_confirmation=1";
+export const youtubeChannelHref =
+  "https://www.youtube.com/@VibeCodenBis100kEuro";
+// Opens YouTube's subscribe prompt. Use only where the label says subscribe,
+// and for the published /youtube and /live shortcuts.
+export const youtubeHref = `${youtubeChannelHref}?sub_confirmation=1`;
 
 export const links = [
   {

@@ -2,23 +2,32 @@
 
 @theme {
   --font-sans:
-    "IBM Plex Mono", "SFMono-Regular", "SF Mono", Consolas, "Liberation Mono",
-    Menlo, monospace;
+    var(--font-plex-mono), "SFMono-Regular", "SF Mono", Menlo,
+    "Liberation Mono", Consolas, monospace;
 }
 
 :root {
   --page: #050505;
   --text-primary: #f5f5f5;
-  --text-subtle: rgba(245, 245, 245, 0.72);
-  --text-muted: rgba(245, 245, 245, 0.5);
-  --accent-line: rgba(34, 211, 238, 0.4);
+  --text-subtle: rgba(245, 245, 245, 0.76);
+  --text-muted: rgba(245, 245, 245, 0.6);
+  /* The favicon cyan. Reserved for the marker, focus and hover. */
+  --signal: #6ee7f9;
+  --danger: #ffb4a2;
   --surface: rgba(255, 255, 255, 0.03);
-  --surface-border: rgba(255, 255, 255, 0.08);
+  --surface-border: rgba(255, 255, 255, 0.14);
+  /* At least 3:1 against the page, for the edges of controls. */
+  --control-border: rgba(245, 245, 245, 0.44);
   --surface-hover: rgba(255, 255, 255, 0.06);
 }
 
 html {
   background-color: var(--page);
+}
+
+/* Keep keyboard focus out from underneath the sticky consent banner. */
+html:has(.consent-banner) {
+  scroll-padding-bottom: min(50svh, 17rem);
 }
 
 body {
@@ -28,42 +37,57 @@ body {
   font-family: var(--font-sans);
 }
 
-.homepage-glow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 0;
-  height: 37.5rem;
-  width: 37.5rem;
-  transform: translate(-50%, -50%);
-  border-radius: 9999px;
-  opacity: 0.03;
-  background: radial-gradient(circle, #22d3ee 0%, transparent 70%);
-  pointer-events: none;
+/* The footer starts below the first view, so the consent banner arriving after
+   hydration never moves anything visible. 4.5rem is the site header. */
+main {
+  min-height: calc(100svh - 4.5rem);
 }
 
-.homepage-fade {
-  opacity: 0;
-  animation: fade-in-up 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--signal);
+  color: var(--page);
+}
+
+@layer components {
+  .shell {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 5vw, 2rem);
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem 3rem;
+  }
+
+  @media (min-width: 64rem) {
+    .split {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+  }
 }
 
 .homepage-input {
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--control-border);
   background: var(--surface);
-  padding: 0.8rem 0.95rem;
+  padding: 0.75rem 0.9rem;
   color: var(--text-primary);
-  transition:
-    border-color 200ms ease,
-    background-color 200ms ease;
+  /* Below 16px, iOS zooms the page when a field takes focus. */
+  font-size: 1rem;
+  line-height: 1.5rem;
+  transition: background-color 200ms ease;
 }
 
-.homepage-input::placeholder {
-  color: var(--text-muted);
-}
-
-.homepage-input:focus {
-  outline: none;
-  border-color: var(--accent-line);
+.homepage-input:focus-visible {
+  border-color: var(--signal);
+  outline-offset: 0;
   background: var(--surface-hover);
 }
 
@@ -73,26 +97,32 @@ body {
 }
 
 .homepage-button {
-  border: 1px solid var(--surface-border);
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.6rem;
   background: var(--text-primary);
-  padding: 0.8rem 0.95rem;
+  padding: 0.5rem 1.25rem;
   color: var(--page);
-  text-transform: lowercase;
-  transition:
-    transform 200ms ease,
-    opacity 200ms ease;
+  font-size: 1rem;
+  font-weight: 600;
+  transition: background-color 200ms ease;
 }
 
 .homepage-button:hover:not(:disabled) {
-  transform: translateY(-1px);
+  background: var(--signal);
+}
+
+button:not(:disabled) {
+  cursor: pointer;
 }
 
 .legal-copy {
   display: flex;
   flex-direction: column;
-  gap: 2.5rem;
+  gap: 3rem;
   color: var(--text-subtle);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.75rem;
 }
 
@@ -100,23 +130,31 @@ body {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  border-top: 1px solid var(--surface-border);
+  padding-top: 2rem;
 }
 
 .legal-copy h2 {
   color: var(--text-primary);
-  font-size: 1rem;
+  font-size: 1.125rem;
+  font-weight: 600;
 }
 
 .legal-copy h3 {
   color: var(--text-primary);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .legal-copy a {
   color: var(--text-primary);
   text-decoration-line: underline;
-  text-decoration-color: rgba(255, 255, 255, 0.3);
+  text-decoration-color: rgba(255, 255, 255, 0.4);
   text-underline-offset: 0.25rem;
+}
+
+.legal-copy a:hover {
+  color: var(--signal);
+  text-decoration-color: var(--signal);
 }
 
 .legal-copy ul {
@@ -131,27 +169,48 @@ body {
   color: var(--text-primary);
 }
 
-@media (max-width: 480px) {
-  .homepage-button {
-    padding-inline: 0.9rem;
+/* Headings move into the margin column, matching the landing page. The heading
+   spans every row so a long one cannot push the paragraphs apart. */
+@media (min-width: 64rem) {
+  .legal-copy section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 0 3rem;
+  }
+
+  .legal-copy section > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .legal-copy section > * + * {
+    margin-top: 1rem;
+  }
+
+  .legal-copy section > h2 {
+    grid-column: 1;
+    grid-row: 1 / span 12;
+  }
+
+  .legal-copy section > h2 + * {
+    margin-top: 0;
+  }
+}
+
+/* A terminal cursor waiting at the current total. It stops within five
+   seconds and always ends visible. */
+.ruler-cursor {
+  animation: ruler-cursor 1.1s step-end 4;
+}
+
+@keyframes ruler-cursor {
+  50% {
+    opacity: 0.2;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .homepage-fade {
+  .ruler-cursor {
     animation: none;
-    opacity: 1;
-  }
-}
-
-@keyframes fade-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
