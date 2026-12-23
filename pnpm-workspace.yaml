@@ -3,12 +3,11 @@
 useNodeVersion: 24.20.0
 overrides:
   postcss: "$postcss"
-  sharp: "0.35.4"
+  sharp: "0.35.6"
 
 # Preserve the reviewed npm lifecycle-script policy; all other scripts stay blocked.
 allowBuilds:
-  core-js@3.50.0: false
+  core-js@3.52.0: false
   esbuild@0.27.0: true
   fsevents@2.3.3: false
-  msgpackr-extract@3.0.4: false
-  unrs-resolver@1.12.2: true
+  msgpackr-extract@3.0.7: false
