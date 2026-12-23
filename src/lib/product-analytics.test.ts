@@ -233,6 +233,9 @@ describe("product analytics", () => {
   });
 
   it("keeps automatic diagnostics useful while removing content and URL data", async () => {
+    vi.stubGlobal("document", {
+      scripts: [{ src: "https://a3.lol/_next/app.js?token=private" }],
+    });
     await enableProductAnalytics();
 
     const initOptions = posthogMock.state.initOptions;

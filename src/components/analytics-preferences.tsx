@@ -17,7 +17,7 @@ const statusText: Record<AnalyticsConsentChoice | "none", string> = {
 };
 
 const choiceButtonClass =
-  "rounded-full border border-white/15 px-4 py-2 text-sm text-[var(--text-primary)] transition hover:border-white/30 aria-pressed:border-cyan-300/70";
+  "min-h-11 border border-[var(--control-border)] px-4 text-sm text-[var(--text-primary)] transition-colors hover:border-[var(--signal)] aria-pressed:border-[var(--signal)] aria-pressed:bg-white/10";
 
 export function AnalyticsPreferences() {
   // Undefined until hydration so the server and first client render match.
@@ -65,7 +65,7 @@ export function AnalyticsPreferences() {
   };
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+    <div className="border border-[var(--surface-border)] bg-[var(--surface)] p-5">
       <p className="text-sm text-[var(--text-subtle)]">
         Analytics is optional. Both choices are available at any time.
       </p>
@@ -89,7 +89,7 @@ export function AnalyticsPreferences() {
       </div>
       <p
         aria-live="polite"
-        className="mt-4 min-h-5 text-xs text-[var(--text-muted)]"
+        className="mt-4 min-h-5 text-[13px] leading-5 text-[var(--text-subtle)]"
         data-testid="analytics-consent-status"
       >
         {consent === undefined ? "" : statusText[consent ?? "none"]}

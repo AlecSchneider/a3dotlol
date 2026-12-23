@@ -1,7 +1,7 @@
 import Image from "next/image";
-import Link from "next/link";
 
 import { ArrowIcon } from "~/components/arrow-icon";
+import { PageHeader } from "~/components/page-header";
 import { createPageMetadata } from "~/lib/seo";
 
 export const metadata = createPageMetadata({
@@ -112,73 +112,56 @@ const stackItems: StackItem[] = [
 
 export default function StackPage() {
   return (
-    <main className="min-h-screen bg-[var(--page)] px-6 py-12 text-[var(--text-primary)]">
-      <div className="mx-auto max-w-2xl">
-        <Link
-          className="text-sm text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
-          href="/"
-        >
-          ← Back
-        </Link>
-
-        <header className="mt-8">
-          <p className="text-sm tracking-[0.3em] text-[var(--text-muted)] uppercase">
-            Stack
-          </p>
-          <h1 className="mt-3 text-3xl tracking-tight">My Vibe Coding Stack</h1>
-          <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--text-subtle)]">
+    <main className="shell pt-12 pb-20 sm:pt-20">
+      <PageHeader
+        eyebrow="Stack"
+        intro={
+          <p>
             This is the current stack behind a3.lol. The goal is simple: ship
             fast, keep the surface area small, and use managed infrastructure
             with clear operational boundaries.
           </p>
-        </header>
+        }
+        title="My Vibe Coding Stack"
+      />
 
-        <section className="mt-10 space-y-6">
-          {stackItems.map((item) => (
-            <article
-              key={item.name}
-              className="border border-[var(--surface-border)] bg-[var(--surface)] px-5 py-5"
-            >
-              <h2 className="text-base text-[var(--text-primary)]">
-                <a
-                  className="group inline-flex items-center gap-2 underline decoration-white/25 underline-offset-4 transition hover:text-cyan-300 hover:decoration-cyan-300"
-                  href={item.href}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <span>{item.name}</span>
-                  <span
-                    aria-hidden="true"
-                    className="text-[var(--text-muted)] opacity-70 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100"
-                  >
-                    <ArrowIcon />
-                  </span>
-                </a>
-              </h2>
-              <p className="mt-2 text-sm leading-7 text-[var(--text-subtle)]">
+      <div className="mt-12 sm:mt-16">
+        {stackItems.map((item) => (
+          <article
+            key={item.name}
+            className="split border-t border-[var(--surface-border)] py-10"
+          >
+            <h2 className="text-xl font-semibold tracking-[-0.02em]">
+              <a
+                className="inline-flex min-h-11 items-center gap-2 transition-colors hover:text-[var(--signal)]"
+                href={item.href}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span>{item.name}</span>
+                <ArrowIcon />
+              </a>
+            </h2>
+            <div className="max-w-2xl">
+              <p className="text-[15px] leading-7 text-[var(--text-subtle)] lg:pt-2">
                 {item.description}
               </p>
               {item.agents ? (
-                <div className="mt-4 space-y-4 border-t border-[var(--surface-border)] pt-4">
+                <div className="mt-6 space-y-6 border-t border-[var(--surface-border)] pt-4">
                   {item.agents.map((agent) => (
                     <div key={agent.name}>
-                      <h3 className="text-sm text-[var(--text-primary)]">
+                      <h3 className="font-semibold">
                         <a
-                          className="group inline-flex items-center gap-2 underline decoration-white/25 underline-offset-4 transition hover:text-cyan-300 hover:decoration-cyan-300"
+                          className="inline-flex min-h-11 items-center gap-2 transition-colors hover:text-[var(--signal)]"
                           href={agent.href}
                           target="_blank"
                           rel="noreferrer"
                         >
                           <span>{agent.name}</span>
-                          <span
-                            aria-hidden="true"
-                            className="text-[var(--text-muted)] opacity-70 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100"
-                          >
-                            <ArrowIcon />
-                          </span>
+                          <ArrowIcon />
                         </a>
                       </h3>
-                      <p className="mt-1 text-sm leading-7 text-[var(--text-subtle)]">
+                      <p className="text-[15px] leading-7 text-[var(--text-subtle)]">
                         {agent.description}
                       </p>
                     </div>
@@ -187,14 +170,14 @@ export default function StackPage() {
               ) : null}
               {item.videoHref && item.videoThumbnailSrc && item.videoTitle ? (
                 <a
-                  className="group mt-4 block overflow-hidden border border-[var(--surface-border)] bg-black/20 transition hover:border-cyan-300/60"
+                  className="group mt-6 block overflow-hidden border border-[var(--surface-border)] transition-colors hover:border-[var(--signal)]"
                   href={item.videoHref}
                   target="_blank"
                   rel="noreferrer"
                 >
                   <Image
                     alt={`${item.videoTitle} thumbnail`}
-                    className="aspect-video w-full object-cover transition duration-200 group-hover:scale-[1.02]"
+                    className="aspect-video w-full object-cover"
                     height={720}
                     loading="lazy"
                     sizes="(max-width: 48rem) calc(100vw - 3rem), 42rem"
@@ -205,16 +188,16 @@ export default function StackPage() {
                     <span className="text-sm text-[var(--text-primary)]">
                       {item.videoTitle}
                     </span>
-                    <span className="inline-flex items-center gap-2 text-xs tracking-[0.2em] text-[var(--text-muted)] uppercase transition group-hover:text-cyan-300">
+                    <span className="inline-flex items-center gap-2 text-sm text-[var(--text-subtle)] transition-colors group-hover:text-[var(--signal)]">
                       Watch
                       <ArrowIcon />
                     </span>
                   </div>
                 </a>
               ) : null}
-            </article>
-          ))}
-        </section>
+            </div>
+          </article>
+        ))}
       </div>
     </main>
   );

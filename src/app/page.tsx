@@ -1,131 +1,211 @@
 import Link from "next/link";
+import { type ReactNode } from "react";
 
 import { ArrowIcon } from "~/components/arrow-icon";
 import { ConvexClientProvider } from "~/components/convex-client-provider";
 import { EmailSignupForm } from "~/components/email-signup-form";
+import { GoalRuler } from "~/components/goal-ruler";
 import { JsonLd } from "~/components/json-ld";
-import { links, youtubeHref } from "~/lib/links";
+import { earnedEuros, formatEuros, goalEuros, projects } from "~/lib/ledger";
+import { links, youtubeChannelHref } from "~/lib/links";
 import { homeJsonLd } from "~/lib/seo";
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen overflow-x-hidden bg-[var(--page)] text-[var(--text-primary)]">
+    <main className="shell">
       <JsonLd data={homeJsonLd} />
-      <div className="relative flex min-h-screen flex-col">
-        <div className="relative flex flex-1 items-center justify-center px-6 py-16">
-          <div className="homepage-glow" />
 
-          <div className="relative z-10 w-full max-w-md">
-            <header className="homepage-fade mb-16 [animation-delay:0ms]">
-              <h1 className="text-xl tracking-tight text-[var(--text-primary)]">
-                alec
-              </h1>
-              <p className="mt-1 text-sm text-[var(--text-muted)]">
-                vibe coding apps{" "}
-                <Link
-                  className="text-[var(--text-primary)] transition hover:text-red-300"
-                  data-analytics-cta="youtube_live"
-                  data-analytics-placement="hero"
-                  href={youtubeHref}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  LIVE ON YOUTUBE
-                </Link>
-              </p>
-              <Link
-                className="mt-5 inline-flex items-center gap-2 text-sm text-[var(--text-primary)] transition hover:text-cyan-300"
-                data-analytics-cta="challenge_details"
-                data-analytics-placement="hero"
-                href="/about"
-              >
-                <span>The €100k app challenge</span>
-                <span aria-hidden="true" className="text-[var(--text-muted)]">
-                  ↗
-                </span>
-              </Link>
-              <div className="mt-3 flex flex-col gap-2">
-                <Link
-                  className="inline-flex items-center gap-2 text-sm text-[var(--text-subtle)] transition hover:text-cyan-300"
-                  href="/"
-                >
-                  <span>$0</span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    |
-                  </span>
-                  <span>a3.lol (This website)</span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    ↗
-                  </span>
-                </Link>
-                <Link
-                  className="inline-flex items-center gap-2 text-sm text-[var(--text-subtle)] transition hover:text-cyan-300"
-                  href="https://whoami.games"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <span>$0</span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    |
-                  </span>
-                  <span>whoami.games</span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    ↗
-                  </span>
-                </Link>
-              </div>
-            </header>
-
-            <div className="homepage-fade mb-6 [animation-delay:180ms]">
-              <div className="flex flex-col gap-3">
-                <p className="text-xs font-medium tracking-[0.24em] text-[var(--text-muted)] uppercase">
-                  Blog
-                </p>
-                <Link
-                  className="inline-flex items-center gap-2 text-sm text-[var(--text-primary)] transition hover:text-cyan-300"
-                  href="/stack"
-                >
-                  <span>My Vibe Coding Stack</span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    ↗
-                  </span>
-                </Link>
-              </div>
-            </div>
-
-            <div className="mb-3">
-              <p className="text-xs font-medium tracking-[0.24em] text-[var(--text-muted)] uppercase">
-                Links
-              </p>
-            </div>
-
-            <nav className="flex flex-col">
-              {links.map((link, index) => (
-                <Link
-                  key={link.label}
-                  className="homepage-link group homepage-fade relative flex items-center justify-between py-3"
-                  href={link.href}
-                  target={link.external ? "_blank" : undefined}
-                  rel={link.external ? "noreferrer" : undefined}
-                  style={{ animationDelay: `${(index + 4) * 60}ms` }}
-                >
-                  <span className="text-[var(--text-subtle)] transition-colors duration-200 group-hover:text-[var(--text-primary)]">
-                    {link.label}
-                  </span>
-                  <span className="text-[var(--text-muted)] opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100">
-                    <ArrowIcon />
-                  </span>
-                  <span className="absolute right-0 bottom-2 left-0 h-px origin-left scale-x-0 bg-[var(--accent-line)] transition-transform duration-300 ease-out group-hover:scale-x-100" />
-                </Link>
-              ))}
-            </nav>
-
-            <ConvexClientProvider>
-              <EmailSignupForm />
-            </ConvexClientProvider>
-          </div>
+      <section
+        aria-labelledby="hero-title"
+        className="pt-10 pb-16 sm:pt-16 sm:pb-24"
+      >
+        <h1
+          className="text-[clamp(2.5rem,12vw,4.5rem)] leading-[1.02] font-semibold tracking-[-0.04em] sm:text-[clamp(3rem,8vw,6rem)]"
+          id="hero-title"
+        >
+          <span className="block">Vibe coding</span>{" "}
+          <span className="block sm:inline">my way to</span>{" "}
+          <span className="block sm:inline">{formatEuros(goalEuros)}.</span>
+        </h1>
+        <p className="mt-6 leading-7 text-[var(--text-subtle)] sm:text-lg">
+          I&apos;m Alec. I build apps live on YouTube, in German.
+        </p>
+        <div className="mt-6 flex flex-col items-start gap-x-8 gap-y-2 sm:flex-row sm:items-center">
+          <Link
+            className="homepage-button"
+            data-analytics-cta="youtube_live"
+            data-analytics-placement="hero"
+            href={youtubeChannelHref}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Watch on YouTube
+            <ArrowIcon />
+          </Link>
+          <Link
+            className="inline-flex min-h-11 items-center gap-2 underline decoration-white/40 underline-offset-4 transition-colors hover:text-[var(--signal)] hover:decoration-[var(--signal)]"
+            data-analytics-cta="challenge_details"
+            data-analytics-placement="hero"
+            href="/about"
+          >
+            The €100k app challenge
+            <ArrowIcon direction="internal" />
+          </Link>
         </div>
-      </div>
+
+        <GoalRuler />
+      </section>
+
+      <HomeSection
+        id="ledger"
+        intro={`What each project has earned toward ${formatEuros(goalEuros)}.`}
+        title="The ledger"
+      >
+        <table className="w-full text-left">
+          <caption className="sr-only">Earnings per project</caption>
+          <thead className="text-[13px] text-[var(--text-muted)]">
+            <tr className="border-b border-[var(--control-border)]">
+              <th className="w-12 pb-3 font-normal sm:w-16" scope="col">
+                No.
+              </th>
+              <th className="pb-3 font-normal" scope="col">
+                Project
+              </th>
+              <th className="pb-3 text-right font-normal" scope="col">
+                Earned
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.map((project, index) => (
+              <tr
+                className="border-b border-[var(--surface-border)] align-baseline"
+                key={project.name}
+              >
+                <td className="py-4 text-sm text-[var(--text-muted)]">
+                  {String(index + 1).padStart(2, "0")}
+                </td>
+                <th className="py-4 pr-4 font-normal" scope="row">
+                  {project.href ? (
+                    <Link
+                      className="inline-flex min-h-11 items-center gap-2 text-lg font-semibold transition-colors hover:text-[var(--signal)] sm:text-xl"
+                      data-analytics-placement="navigation"
+                      href={project.href}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {project.name}
+                      <ArrowIcon />
+                    </Link>
+                  ) : (
+                    <span className="inline-flex min-h-11 items-center text-lg font-semibold sm:text-xl">
+                      {project.name}
+                    </span>
+                  )}
+                  {project.note ? (
+                    <span className="block text-sm text-[var(--text-muted)]">
+                      {project.note}
+                    </span>
+                  ) : null}
+                </th>
+                <td className="py-4 text-right text-lg sm:text-xl">
+                  {formatEuros(project.earnedEuros)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="align-baseline">
+              <td />
+              <th className="py-5 font-normal" scope="row">
+                Total
+              </th>
+              <td className="py-5 text-right text-lg font-semibold sm:text-xl">
+                <span className="border-b-4 border-double border-[var(--text-primary)] pb-1">
+                  {formatEuros(earnedEuros)}
+                </span>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </HomeSection>
+
+      <HomeSection id="blog" title="Blog">
+        <Link
+          className="-my-2 block py-2 text-2xl leading-tight font-semibold tracking-[-0.03em] transition-colors hover:text-[var(--signal)] sm:text-4xl"
+          href="/stack"
+        >
+          My Vibe Coding{" "}
+          <span className="whitespace-nowrap">
+            Stack{" "}
+            <ArrowIcon
+              className="inline-block size-6 align-baseline sm:size-7"
+              direction="internal"
+            />
+          </span>
+        </Link>
+        <p className="mt-4 leading-7 text-[var(--text-subtle)]">
+          The tools behind a3.lol, from operating system to analytics.
+        </p>
+      </HomeSection>
+
+      <HomeSection id="links" title="Links">
+        <nav
+          aria-labelledby="links-title"
+          className="grid grid-cols-2 gap-x-6 border-t border-[var(--surface-border)] sm:gap-x-12"
+        >
+          {links.map((link) => (
+            <Link
+              className="flex min-h-14 items-center justify-between gap-2 border-b border-[var(--surface-border)] text-[var(--text-subtle)] transition-colors hover:border-[var(--signal)] hover:text-[var(--signal)]"
+              href={link.href}
+              key={link.label}
+              rel={link.external ? "noreferrer" : undefined}
+              target={link.external ? "_blank" : undefined}
+            >
+              {link.label}
+              <ArrowIcon direction={link.external ? "external" : "internal"} />
+            </Link>
+          ))}
+        </nav>
+      </HomeSection>
+
+      <ConvexClientProvider>
+        <EmailSignupForm />
+      </ConvexClientProvider>
     </main>
+  );
+}
+
+function HomeSection({
+  children,
+  id,
+  intro,
+  title,
+}: {
+  children: ReactNode;
+  id: string;
+  intro?: string;
+  title: string;
+}) {
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      className="split border-t border-[var(--surface-border)] py-14 sm:py-20"
+    >
+      <div>
+        <h2
+          className="text-2xl font-semibold tracking-[-0.03em]"
+          id={`${id}-title`}
+        >
+          {title}
+        </h2>
+        {intro ? (
+          <p className="mt-3 max-w-sm text-sm leading-6 text-[var(--text-subtle)]">
+            {intro}
+          </p>
+        ) : null}
+      </div>
+      <div>{children}</div>
+    </section>
   );
 }

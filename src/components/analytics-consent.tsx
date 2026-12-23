@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import {
   ANALYTICS_CONSENT_CHANGED_EVENT,
@@ -19,18 +19,16 @@ import {
   enableProductAnalytics,
 } from "~/lib/product-analytics";
 
-type ConsentState = AnalyticsConsentChoice | null;
+// undefined: storage has not been read yet. null: no active choice.
+type ConsentState = AnalyticsConsentChoice | null | undefined;
 
-const subscribeToHydration = () => () => undefined;
+// Both choices share one style so neither is visually preferred.
+const choiceButtonClass =
+  "min-h-11 border border-[var(--control-border)] whitespace-nowrap text-[var(--text-primary)] transition-colors hover:border-[var(--signal)] hover:text-[var(--signal)] sm:px-5";
 
 export function AnalyticsConsent() {
   const pathname = usePathname();
-  const [consent, setConsent] = useState<ConsentState>(null);
-  const loaded = useSyncExternalStore(
-    subscribeToHydration,
-    () => true,
-    () => false,
-  );
+  const [consent, setConsent] = useState<ConsentState>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +71,12 @@ export function AnalyticsConsent() {
   }, []);
 
   useEffect(() => {
+    // Disabling before the stored choice is known would erase the anonymous
+    // identity of a visitor who has already accepted.
+    if (consent === undefined) {
+      return;
+    }
+
     let cancelled = false;
 
     void (async () => {
@@ -118,7 +122,7 @@ export function AnalyticsConsent() {
     };
   }, [consent]);
 
-  const updateConsent = (nextConsent: Exclude<ConsentState, null>) => {
+  const updateConsent = (nextConsent: AnalyticsConsentChoice) => {
     try {
       writeAnalyticsConsent(window.localStorage, nextConsent);
     } catch {
@@ -134,37 +138,44 @@ export function AnalyticsConsent() {
 
   return (
     <>
-      {loaded && consent === null ? (
-        <div className="fixed right-4 bottom-4 left-4 z-50 mx-auto max-w-xl rounded-2xl border border-white/10 bg-black/80 p-4 text-sm text-[var(--text-subtle)] shadow-2xl shadow-black/40 backdrop-blur">
-          <p className="leading-6">
-            Optional PostHog analytics loads only with your consent. It measures
-            page paths, interactions, performance, errors, and masked session
-            replays. Forms and inputs are excluded; query strings, fragments,
-            and form contents are not recorded.{" "}
-            <Link
-              className="text-[var(--text-primary)] underline decoration-white/30 underline-offset-4"
-              href="/cookies"
-            >
-              Details and settings
-            </Link>
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              className="rounded-full border border-white/15 px-4 py-2 text-[var(--text-primary)] transition hover:border-white/30"
-              onClick={() => updateConsent("accepted")}
-              type="button"
-            >
-              Accept analytics
-            </button>
-            <button
-              className="rounded-full border border-white/15 px-4 py-2 text-[var(--text-primary)] transition hover:border-white/30"
-              onClick={() => updateConsent("declined")}
-              type="button"
-            >
-              Decline analytics
-            </button>
+      {consent === null ? (
+        // Sticky rather than fixed: at the end of the page it rests below the
+        // footer, so the Impressum and privacy links are never covered.
+        <section
+          aria-label="Analytics consent"
+          className="consent-banner sticky bottom-0 z-50 border-t border-[var(--control-border)] bg-[#0b0c0d] py-3.5 text-[13px] leading-5 text-[var(--text-subtle)]"
+        >
+          <div className="shell grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-12">
+            <p>
+              Optional PostHog analytics loads only with your consent. It
+              measures page paths, interactions, performance, errors, and masked
+              session replays. Forms and inputs are excluded; query strings,
+              fragments, and form contents are not recorded.{" "}
+              <Link
+                className="text-[var(--text-primary)] underline decoration-white/30 underline-offset-4"
+                href="/cookies"
+              >
+                Details and settings
+              </Link>
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+              <button
+                className={choiceButtonClass}
+                onClick={() => updateConsent("accepted")}
+                type="button"
+              >
+                Accept analytics
+              </button>
+              <button
+                className={choiceButtonClass}
+                onClick={() => updateConsent("declined")}
+                type="button"
+              >
+                Decline analytics
+              </button>
+            </div>
           </div>
-        </div>
+        </section>
       ) : null}
     </>
   );

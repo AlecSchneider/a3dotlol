@@ -2,6 +2,10 @@
 
 import type { BeforeSendFn, PostHog, PostHogConfig } from "posthog-js";
 
+import { heatmapRoutes, publicRoutes } from "~/lib/public-routes";
+
+const KNOWN_PAGE_PATHS: ReadonlySet<string> = new Set(publicRoutes);
+const HEATMAP_PATHS: ReadonlySet<string> = new Set(heatmapRoutes);
 const POSTHOG_API_HOST = "https://eu.i.posthog.com";
 const POSTHOG_UI_HOST = "https://eu.posthog.com";
 const POSTHOG_APP_NAME = "a3dotlol";
@@ -36,13 +40,9 @@ type ProductEventMap = {
   };
   email_signup_submitted: {
     product_key: string;
-    product_updates: boolean;
-    publisher_promotions: boolean;
   };
   email_signup_succeeded: {
     product_key: string;
-    product_updates: boolean;
-    publisher_promotions: boolean;
   };
   email_signup_withdrawn: {
     product_key: string;
@@ -69,16 +69,8 @@ const EVENT_PROPERTY_ALLOWLIST: Record<ProductEventName, readonly string[]> = {
   "contact form submitted": ["form_name"],
   email_signup_failed: ["failure_stage", "product_key"],
   email_signup_opened: ["product_key"],
-  email_signup_submitted: [
-    "product_key",
-    "product_updates",
-    "publisher_promotions",
-  ],
-  email_signup_succeeded: [
-    "product_key",
-    "product_updates",
-    "publisher_promotions",
-  ],
+  email_signup_submitted: ["product_key"],
+  email_signup_succeeded: ["product_key"],
   email_signup_withdrawn: ["product_key"],
   "navigation link clicked": [
     "destination_host",
@@ -289,6 +281,8 @@ export async function enableProductAnalytics() {
           recordCrossOriginIframes: false,
           recordHeaders: false,
           sampleRate: 1,
+          // Pointer trails are recorded even over blocked forms.
+          sampling: { mousemove: false },
           maskCapturedNetworkRequestFn: sanitizeRecordedRequest,
         },
       });
@@ -355,6 +349,7 @@ function clearPersistedPostHogState() {
     `${persistenceKey}__flags`,
     `${persistenceKey}__surveys`,
     `__ph_opt_in_out_${projectToken}`,
+    `ph_replay_retry_${JSON.stringify([projectToken, projectToken])}`,
   ];
 
   for (const name of ["localStorage", "sessionStorage"] as const) {
@@ -395,9 +390,10 @@ export function captureProductEvent<Event extends ProductEventName>(
 }
 
 export function capturePageView(pathname: string) {
+  const path = sanitizePagePath(pathname);
   captureProductEvent("$pageview", {
-    $current_url: normalizePathname(pathname),
-    path: normalizePathname(pathname),
+    $current_url: path,
+    path,
   });
 }
 
@@ -439,7 +435,7 @@ export function captureNavigationClick(anchor: HTMLAnchorElement) {
 
     if (url.origin === window.location.origin) {
       captureProductEvent("navigation link clicked", {
-        destination_path: normalizePathname(url.pathname),
+        destination_path: sanitizePagePath(url.pathname),
         destination_type: "internal",
         placement,
       });
@@ -507,13 +503,15 @@ const sanitizePostHogEvent: BeforeSendFn = (captureResult) => {
         key === "$referrer" ||
         key === "$session_entry_url"
       ) {
+        // The SDK's marker for a visit without a referrer, not a URL.
+        if (key === "$referrer" && value === "$direct") return [[key, value]];
         const sanitizedValue = sanitizeUrlProperty(value);
         return sanitizedValue === undefined ? [] : [[key, sanitizedValue]];
       }
 
       if (key === "$pathname" || key === "$prev_pageview_pathname") {
         return typeof value === "string"
-          ? [[key, normalizePathname(value.split(/[?#]/u, 1)[0] ?? "")]]
+          ? [[key, sanitizePagePath(value.split(/[?#]/u, 1)[0] ?? "")]]
           : [];
       }
 
@@ -549,6 +547,10 @@ const sanitizePostHogEvent: BeforeSendFn = (captureResult) => {
   properties.app_name = POSTHOG_APP_NAME;
   properties.surface = "web";
 
+  if (captureResult.event === "$$heatmap" && !properties.$heatmap_data) {
+    return null;
+  }
+
   return {
     event: captureResult.event,
     properties,
@@ -576,13 +578,17 @@ function sanitizeAbsoluteUrl(value: unknown) {
 
   try {
     const url = new URL(value, window.location.origin);
-    return `${url.origin}${normalizePathname(url.pathname)}`;
+    const path =
+      url.origin === window.location.origin
+        ? sanitizePagePath(url.pathname)
+        : url.pathname;
+    return `${url.origin}${path}`;
   } catch {
     return undefined;
   }
 }
 
-function sanitizeUrlProperty(value: unknown) {
+function sanitizeUrlProperty(value: unknown, sanitizePath = sanitizePagePath) {
   if (typeof value !== "string" || !value) {
     return undefined;
   }
@@ -590,7 +596,7 @@ function sanitizeUrlProperty(value: unknown) {
   try {
     const url = new URL(value, window.location.origin);
     return url.origin === window.location.origin
-      ? normalizePathname(url.pathname)
+      ? sanitizePath(url.pathname)
       : url.origin;
   } catch {
     return undefined;
@@ -661,7 +667,9 @@ function sanitizeHeatmapData(value: unknown) {
     Object.entries(value as Record<string, unknown>).flatMap(
       ([rawUrl, rawPoints]) => {
         const url = sanitizeUrlProperty(rawUrl);
-        if (!url || !Array.isArray(rawPoints)) return [];
+        if (!url || !HEATMAP_PATHS.has(url) || !Array.isArray(rawPoints)) {
+          return [];
+        }
 
         const points = rawPoints.slice(0, 2_000).flatMap((rawPoint) => {
           if (!rawPoint || typeof rawPoint !== "object") return [];
@@ -741,7 +749,7 @@ function sanitizeExceptionList(value: unknown) {
     const frames = rawFrames.slice(0, 50).flatMap((rawFrame) => {
       if (!rawFrame || typeof rawFrame !== "object") return [];
       const frame = rawFrame as Record<string, unknown>;
-      const filename = sanitizeUrlProperty(frame.filename);
+      const filename = sanitizeScriptUrl(frame.filename);
       const platform = sanitizeCodeLabel(frame.platform);
       const functionName = sanitizeCodeLabel(frame.function);
       const sanitizedFrame: Record<string, unknown> = {};
@@ -802,8 +810,20 @@ function sanitizeFiniteNumber(
     : undefined;
 }
 
-function normalizePathname(pathname: string) {
-  return pathname.startsWith("/") ? pathname : `/${pathname}`;
+function sanitizePagePath(pathname: string) {
+  return KNOWN_PAGE_PATHS.has(pathname) ? pathname : "/404";
+}
+
+// Keeps a path only for a script this page really loaded. Matching its shape
+// would let a crafted address through.
+function sanitizeScriptUrl(value: unknown) {
+  const isLoaded =
+    typeof document !== "undefined" &&
+    Array.from(document.scripts).some(({ src }) => src === value);
+  return sanitizeUrlProperty(
+    value,
+    isLoaded ? (pathname) => pathname : undefined,
+  );
 }
 
 function getAnalyticsPlacement(anchor: HTMLAnchorElement): AnalyticsPlacement {

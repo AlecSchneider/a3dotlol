@@ -5,8 +5,10 @@ import { useRef, useState } from "react";
 import { useAction } from "convex/react";
 
 import { api } from "../../convex/_generated/api";
+import { NoScriptNote } from "~/components/no-script-note";
 import { readFormString } from "~/lib/form-data";
 import { captureProductEvent } from "~/lib/product-analytics";
+import { useHydrated } from "~/lib/use-hydrated";
 
 type FormState = {
   error: string | null;
@@ -74,17 +76,21 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
   }
 
   const isSubmitting = state.status === "submitting";
+  // Before hydration the browser would submit the form itself.
+  const formDisabled = !useHydrated() || isSubmitting;
 
   return (
     <form
-      className="ph-no-capture mt-8 space-y-5"
+      className="ph-no-capture space-y-5"
+      method="post"
       onFocusCapture={handleFormFocus}
       onSubmit={handleSubmit}
     >
+      <NoScriptNote />
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           autoComplete="name"
-          disabled={isSubmitting}
+          disabled={formDisabled}
           id="contact-name"
           label="Name (optional)"
           maxLength={100}
@@ -93,7 +99,7 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
         />
         <FormField
           autoComplete="email"
-          disabled={isSubmitting}
+          disabled={formDisabled}
           id="contact-email"
           label="Email"
           maxLength={254}
@@ -105,7 +111,7 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
 
       <FormField
         autoComplete="off"
-        disabled={isSubmitting}
+        disabled={formDisabled}
         id="contact-subject"
         label="Subject (optional)"
         maxLength={120}
@@ -122,13 +128,13 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
         </label>
         <textarea
           className="homepage-input mt-2 min-h-44 w-full resize-y"
-          disabled={isSubmitting}
+          disabled={formDisabled}
           id="contact-message"
           maxLength={2000}
           name="message"
           required
         />
-        <p className="mt-2 text-xs text-[var(--text-muted)]">
+        <p className="mt-2 text-[13px] leading-5 text-[var(--text-muted)]">
           Maximum 2,000 characters. Please do not send passwords, payment data,
           health information, or other sensitive data.
         </p>
@@ -142,6 +148,7 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
         <label htmlFor="contact-website">Website</label>
         <input
           autoComplete="off"
+          disabled={formDisabled}
           id="contact-website"
           name="website"
           tabIndex={-1}
@@ -149,7 +156,7 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
         />
       </div>
 
-      <p className="text-xs leading-6 text-[var(--text-muted)]">
+      <p className="text-[13px] leading-6 text-[var(--text-muted)]">
         Required fields are used to reply to your request. The message is routed
         through Convex to a private Discord channel and automatically deleted
         there after 90 days. Details are in the{" "}
@@ -162,11 +169,18 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
         .
       </p>
 
-      <button className="homepage-button" disabled={isSubmitting} type="submit">
+      <button className="homepage-button" disabled={formDisabled} type="submit">
         {isSubmitting ? "sending..." : "send message"}
       </button>
 
-      <p className="min-h-6 text-sm text-[var(--text-subtle)]" role="status">
+      <p
+        className={`min-h-6 text-sm ${
+          state.status === "error"
+            ? "text-[var(--danger)]"
+            : "text-[var(--text-primary)]"
+        }`}
+        role="status"
+      >
         {state.status === "success"
           ? "Thanks — your message was sent."
           : state.error}
