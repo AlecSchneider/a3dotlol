@@ -119,7 +119,7 @@ test("standalone controls are at least 44px on a phone", async ({ page }) => {
   await settle(page);
   const undersized = await page
     .locator(
-      "body > header a, main nav a, main table a, main a[href='/stack'], [data-analytics-cta], footer nav a, button, summary",
+      "body > header a, main nav a, main table a, #other-apps a, main a[href='/stack'], [data-analytics-cta], footer nav a, button, summary",
     )
     .evaluateAll((controls) =>
       controls.flatMap((control) => {

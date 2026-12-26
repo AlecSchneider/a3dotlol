@@ -61,6 +61,11 @@ test("hydrated navigation works without page errors or horizontal overflow", asy
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("link", { name: "my other apps" }).click();
+  await expect(page).toHaveURL(/\/#other-apps$/);
+  await expect(
+    page.getByRole("heading", { name: "Other apps" }),
+  ).toBeInViewport();
   expect(errors).toEqual([]);
 });
 
@@ -140,6 +145,66 @@ test("signup purposes start unchecked and block submission without explicit choi
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
+
+  test("other apps are linked and match the structured data", async ({
+    page,
+  }) => {
+    const apps = [
+      {
+        name: "Festival2Playlist",
+        url: "https://www.festival2playlist.com/",
+      },
+      { name: "SongGuessr", url: "https://songguessr-theta.vercel.app/" },
+      { name: "ChadGPT", url: "https://www.chad-gpt.ai/" },
+    ];
+    await page.goto("/");
+    const section = page.getByRole("region", { name: "Other apps" });
+    await expect(section).toHaveAttribute("id", "other-apps");
+    await expect(section.getByRole("link")).toHaveText(
+      apps.map((app) => app.name),
+    );
+    for (const app of apps) {
+      await expect(
+        section.getByRole("link", { name: app.name, exact: true }),
+      ).toHaveAttribute("href", app.url);
+    }
+
+    const jsonLd = JSON.parse(
+      (await page
+        .locator('script[type="application/ld+json"]')
+        .textContent()) ?? "{}",
+    ) as {
+      "@graph": {
+        "@id": string;
+        "@type": string;
+        itemListElement?: {
+          item: { description: string; name: string };
+          position: number;
+        }[];
+      }[];
+    };
+    const findNode = (type: string) =>
+      jsonLd["@graph"].find((node) => node["@type"] === type);
+    const creatorId = "https://a3.lol/#alec-schneider";
+    expect(findNode("Person")?.["@id"]).toBe(creatorId);
+    const entries = findNode("ItemList")?.itemListElement ?? [];
+    expect(entries).toMatchObject(
+      apps.map((app, index) => ({
+        position: index + 1,
+        item: {
+          "@type": "CreativeWork",
+          ...app,
+          creator: { "@id": creatorId },
+        },
+      })),
+    );
+    for (const { item } of entries) {
+      const row = section.getByRole("listitem").filter({
+        has: page.getByRole("link", { name: item.name, exact: true }),
+      });
+      await expect(row.locator("p")).toHaveText(item.description);
+    }
+  });
 
   test("no form accepts input or can put it in the URL", async ({ page }) => {
     for (const [route, forms] of [

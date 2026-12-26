@@ -6,7 +6,13 @@ import { ConvexClientProvider } from "~/components/convex-client-provider";
 import { EmailSignupForm } from "~/components/email-signup-form";
 import { GoalRuler } from "~/components/goal-ruler";
 import { JsonLd } from "~/components/json-ld";
-import { earnedEuros, formatEuros, goalEuros, projects } from "~/lib/ledger";
+import {
+  earnedEuros,
+  formatEuros,
+  goalEuros,
+  otherApps,
+  projects,
+} from "~/lib/ledger";
 import { links, youtubeChannelHref } from "~/lib/links";
 import { homeJsonLd } from "~/lib/seo";
 
@@ -28,7 +34,8 @@ export default function HomePage() {
           <span className="block sm:inline">{formatEuros(goalEuros)}.</span>
         </h1>
         <p className="mt-6 leading-7 text-[var(--text-subtle)] sm:text-lg">
-          I&apos;m Alec. I build apps live on YouTube, in German.
+          I&apos;m Alec Schneider. I build apps live on YouTube, in German,
+          aiming to earn {formatEuros(goalEuros)} from them.
         </p>
         <div className="mt-6 flex flex-col items-start gap-x-8 gap-y-2 sm:flex-row sm:items-center">
           <Link
@@ -130,6 +137,38 @@ export default function HomePage() {
         </table>
       </HomeSection>
 
+      <HomeSection
+        id="other-apps"
+        intro="More of my apps, beyond the ledger."
+        title="Other apps"
+      >
+        <ul className="grid gap-8">
+          {otherApps.map((app) => (
+            <li
+              className="relative border-l-4 border-[var(--control-border)] py-1 pl-5 transition-colors hover:border-[var(--signal)] sm:pl-6"
+              key={app.href}
+            >
+              <h3>
+                {/* The link's ::after covers the row, so all of it is tappable. */}
+                <a
+                  className="inline-flex min-h-11 items-center gap-2 text-xl font-semibold tracking-[-0.03em] transition-colors after:absolute after:inset-0 hover:text-[var(--signal)] sm:text-3xl"
+                  data-analytics-placement="navigation"
+                  href={app.href}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  {app.name}
+                  <ArrowIcon />
+                </a>
+              </h3>
+              <p className="mt-1 leading-7 text-[var(--text-subtle)]">
+                {app.description}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </HomeSection>
+
       <HomeSection id="blog" title="Blog">
         <Link
           className="-my-2 block py-2 text-2xl leading-tight font-semibold tracking-[-0.03em] transition-colors hover:text-[var(--signal)] sm:text-4xl"
@@ -191,6 +230,7 @@ function HomeSection({
     <section
       aria-labelledby={`${id}-title`}
       className="split border-t border-[var(--surface-border)] py-14 sm:py-20"
+      id={id}
     >
       <div>
         <h2
