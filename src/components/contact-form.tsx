@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { useAction } from "convex/react";
 
-import { api } from "../../convex/_generated/api";
 import { NoScriptNote } from "~/components/no-script-note";
-import { readFormString } from "~/lib/form-data";
-import { captureProductEvent } from "~/lib/product-analytics";
+import { captureProductEvent } from "~/lib/analytics-gate";
+import { loadFormClient, preloadFormClient, readFormString } from "~/lib/forms";
 import { useHydrated } from "~/lib/use-hydrated";
 
 type FormState = {
@@ -23,7 +21,6 @@ const initialState: FormState = {
 export function ContactForm({ formName }: { formName: "contact" | "support" }) {
   const [state, setState] = useState<FormState>(initialState);
   const hasStarted = useRef(false);
-  const submitContact = useAction(api.contact.submit);
 
   function handleFormFocus() {
     if (hasStarted.current) {
@@ -31,6 +28,7 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
     }
 
     hasStarted.current = true;
+    preloadFormClient();
     captureProductEvent("contact form started", {
       form_name: formName,
     });
@@ -49,13 +47,15 @@ export function ContactForm({ formName }: { formName: "contact" | "support" }) {
     setState({ error: null, status: "submitting" });
 
     try {
-      await submitContact({
+      const request = {
         email: readFormString(formData, "email"),
         message: readFormString(formData, "message"),
         name: readFormString(formData, "name"),
         subject: readFormString(formData, "subject"),
         website: readFormString(formData, "website"),
-      });
+      };
+      const { api, client } = await loadFormClient();
+      await client.action(api.contact.submit, request);
 
       form.reset();
       captureProductEvent("contact form submitted", {

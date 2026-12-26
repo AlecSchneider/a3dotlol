@@ -18,7 +18,7 @@ async function sanitizer() {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "test-project-token");
   vi.stubGlobal("window", { location: { origin: "https://a3.lol" } });
-  const { enableProductAnalytics } = await import("./product-analytics");
+  const { enableProductAnalytics } = await import("./analytics-gate");
   await enableProductAnalytics();
   return (
     sdk.init.mock.calls[0] as unknown as [

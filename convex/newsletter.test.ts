@@ -249,6 +249,7 @@ describe("newsletter consent", () => {
 
     const snapshot = await readSnapshot(test);
     expect(snapshot.preferences[0]).toMatchObject({
+      consentVersion: baseArgs.consentVersion,
       productUpdates: false,
       publisherPromotions: false,
     });
@@ -286,47 +287,7 @@ describe("newsletter consent", () => {
     expect(snapshot.events).toHaveLength(1);
   });
 
-  it("rate limits repeated public writes", async () => {
-    const test = initTest();
-    const args = {
-      ...baseArgs,
-      email: "limited@example.com",
-      productUpdates: true,
-      publisherPromotions: false,
-    };
-
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      await test.mutation(api.newsletter.subscribe, args);
-    }
-
-    await expect(test.mutation(api.newsletter.subscribe, args)).rejects.toThrow(
-      "Too many requests",
-    );
-  });
-
-  it("isolates signup burst limits by normalized email", async () => {
-    const test = initTest();
-
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      await test.mutation(api.newsletter.subscribe, {
-        ...baseArgs,
-        email: "busy@example.com",
-        productUpdates: true,
-        publisherPromotions: false,
-      });
-    }
-
-    await expect(
-      test.mutation(api.newsletter.subscribe, {
-        ...baseArgs,
-        email: "other@example.com",
-        productUpdates: true,
-        publisherPromotions: false,
-      }),
-    ).resolves.toEqual({ status: "saved" });
-  });
-
-  it("keeps withdrawal available after the subscribe burst limit is exhausted", async () => {
+  it("limits signup bursts per address without blocking others or withdrawal", async () => {
     const test = initTest();
     const email = "withdraw-after-limit@example.com";
     const args = {
@@ -343,6 +304,12 @@ describe("newsletter consent", () => {
       "Too many requests",
     );
 
+    await expect(
+      test.mutation(api.newsletter.subscribe, {
+        ...args,
+        email: "other@example.com",
+      }),
+    ).resolves.toEqual({ status: "saved" });
     await expect(
       test.mutation(api.newsletter.withdraw, { ...baseArgs, email }),
     ).resolves.toEqual({ status: "withdrawn" });

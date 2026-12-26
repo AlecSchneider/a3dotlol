@@ -1,6 +1,7 @@
-"use client";
-
-import type { BeforeSendFn, PostHog, PostHogConfig } from "posthog-js";
+// Downloaded only after a visitor accepts analytics. Pages must import
+// ~/lib/analytics-gate instead: a static import of this file would put the
+// PostHog SDK into the initial bundle.
+import posthog, { type BeforeSendFn, type PostHogConfig } from "posthog-js";
 
 import { heatmapRoutes, publicRoutes } from "~/lib/public-routes";
 
@@ -15,7 +16,7 @@ const PRIVATE_ELEMENT_SELECTOR =
 type AnalyticsPlacement = "content" | "footer" | "hero" | "navigation";
 type PrimaryCtaKey = "challenge_details" | "youtube_live";
 
-type ProductEventMap = {
+export type ProductEventMap = {
   $pageview: {
     $current_url: string;
     path: string;
@@ -59,7 +60,7 @@ type ProductEventMap = {
   };
 };
 
-type ProductEventName = keyof ProductEventMap;
+export type ProductEventName = keyof ProductEventMap;
 
 const EVENT_PROPERTY_ALLOWLIST: Record<ProductEventName, readonly string[]> = {
   $pageview: ["$current_url", "path"],
@@ -160,233 +161,153 @@ const EVENT_PROPERTY_ALLOWLIST_SETS = Object.fromEntries(
   }).map(([eventName, properties]) => [eventName, new Set(properties)]),
 ) as Record<string, ReadonlySet<string>>;
 
-// The posthog-js SDK is only downloaded after a visitor accepts analytics.
-// Until then this module stays inert and the vendor chunk is never fetched.
-let posthogPromise: Promise<PostHog> | null = null;
-let posthogInstance: PostHog | null = null;
-let analyticsDesired = false;
 let initialized = false;
+// True only between a complete start and the next stop. While it is false the
+// event filter drops everything: the SDK reads its own opt-out from storage, so
+// it would keep capturing if that could not be saved.
+let started = false;
 
-async function loadPostHog() {
-  posthogPromise ??= import("posthog-js")
-    .then((module) => {
-      posthogInstance = module.default;
-      return module.default;
-    })
-    .catch((error: unknown) => {
-      posthogPromise = null;
-      throw error;
-    });
-
-  return posthogPromise;
-}
-
-export async function enableProductAnalytics() {
-  const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
-
-  if (!projectToken) {
-    analyticsDesired = false;
-    return false;
-  }
-
-  analyticsDesired = true;
-
-  try {
-    const posthog = await loadPostHog();
-
-    if (!analyticsDesired) {
-      return false;
-    }
-
-    if (!initialized) {
-      posthog.init(projectToken, {
-        api_host: POSTHOG_API_HOST,
-        ui_host: POSTHOG_UI_HOST,
-        defaults: "2026-06-25",
-        // Unused flag evaluation can send identity-bearing requests on reset,
-        // even after opt-out. Keep replay's separate remote configuration enabled.
-        advanced_disable_feature_flags: true,
-        autocapture: {
-          capture_copied_text: false,
-          css_selector_ignorelist: [
-            ".ph-no-autocapture",
-            ".ph-no-capture",
-            "[data-ph-no-autocapture]",
-            PRIVATE_ELEMENT_SELECTOR,
-          ],
-          dom_event_allowlist: ["click"],
-          element_allowlist: ["a", "button"],
-          element_attribute_ignorelist: ["aria-label", "id", "name", "value"],
-        },
-        before_send: sanitizePostHogEvent,
-        capture_dead_clicks: {
-          capture_dead_swipes: true,
-          css_selector_ignorelist: [
-            ".ph-no-capture",
-            ".ph-no-deadclick",
-            PRIVATE_ELEMENT_SELECTOR,
-          ],
-          element_attribute_ignorelist: ["aria-label", "id", "name", "value"],
-        },
-        capture_exceptions: {
-          capture_console_errors: false,
-          capture_unhandled_errors: true,
-          capture_unhandled_rejections: true,
-        },
-        capture_heatmaps: true,
-        capture_pageleave: true,
-        capture_pageview: false,
-        capture_performance: {
-          network_timing: false,
-          web_vitals: true,
-          web_vitals_attribution: false,
-        },
-        disable_capture_url_hashes: true,
-        disable_product_tours: true,
-        disable_session_recording: false,
-        disable_surveys: true,
-        disable_web_experiments: true,
-        enable_recording_console_log: false,
-        mask_all_element_attributes: true,
-        mask_all_text: true,
-        mask_personal_data_properties: true,
-        custom_personal_data_properties: [
-          "address",
-          "email",
-          "message",
-          "name",
-          "phone",
-          "token",
-        ],
-        opt_out_capturing_by_default: true,
-        opt_out_persistence_by_default: true,
-        persistence: "localStorage",
-        person_profiles: "never",
-        rageclick: {
-          css_selector_ignorelist: [
-            ".ph-no-capture",
-            ".ph-no-rageclick",
-            PRIVATE_ELEMENT_SELECTOR,
-          ],
-          ignore_text_selection: true,
-        },
-        save_campaign_params: false,
-        save_referrer: false,
-        session_recording: {
-          blockSelector: PRIVATE_ELEMENT_SELECTOR,
-          collectFonts: false,
-          maskAllInputs: true,
-          maskTextSelector: "form, [data-private]",
-          recordBody: false,
-          recordCrossOriginIframes: false,
-          recordHeaders: false,
-          sampleRate: 1,
-          // Pointer trails are recorded even over blocked forms.
-          sampling: { mousemove: false },
-          maskCapturedNetworkRequestFn: sanitizeRecordedRequest,
-        },
-      });
-      initialized = true;
-    }
-
-    if (!analyticsDesired) {
-      posthog.opt_out_capturing();
-      return false;
-    }
-
-    if (posthog.has_opted_out_capturing()) {
-      posthog.opt_in_capturing({ captureEventName: false });
-    }
-
-    posthog.register({ app_name: POSTHOG_APP_NAME, surface: "web" });
-    posthog.startSessionRecording();
-
-    return true;
-  } catch {
-    // A blocked or failed analytics chunk must never break the page.
-    return false;
-  }
-}
-
-export function disableProductAnalytics() {
-  analyticsDesired = false;
-
-  if (posthogInstance && initialized) {
-    const posthog = posthogInstance;
-    for (const stop of [
-      () => posthog.opt_out_capturing(),
-      () => posthog.stopSessionRecording(),
-      // Opt-out clears persistence, not the SDK's in-memory anonymous identity.
-      () => posthog.reset(true),
-    ]) {
-      try {
-        stop();
-      } catch {
-        // One vendor/storage failure must not skip the other shutdown steps.
-      }
-    }
-  }
-
-  // Pending imports check analyticsDesired before initialization. Do not queue
-  // a stale shutdown that could override a subsequent explicit acceptance.
-  clearPersistedPostHogState();
-}
-
-function clearPersistedPostHogState() {
-  const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
-
-  if (!projectToken || typeof window === "undefined") {
+// Requested for every page view, so SDK work must not repeat once started.
+export function startPostHog(projectToken: string) {
+  if (started) {
     return;
   }
 
-  const persistenceToken = projectToken
-    .replace(/\+/g, "PL")
-    .replace(/\//g, "SL")
-    .replace(/=/g, "EQ");
-  const persistenceKey = `ph_${persistenceToken}_posthog`;
-  const keys = [
-    persistenceKey,
-    `${persistenceKey}__flags`,
-    `${persistenceKey}__surveys`,
-    `__ph_opt_in_out_${projectToken}`,
-    `ph_replay_retry_${JSON.stringify([projectToken, projectToken])}`,
-  ];
+  if (!initialized) {
+    posthog.init(projectToken, {
+      api_host: POSTHOG_API_HOST,
+      ui_host: POSTHOG_UI_HOST,
+      defaults: "2026-06-25",
+      // Unused flag evaluation can send identity-bearing requests on reset,
+      // even after opt-out. Keep replay's separate remote configuration enabled.
+      advanced_disable_feature_flags: true,
+      autocapture: {
+        capture_copied_text: false,
+        css_selector_ignorelist: [
+          ".ph-no-autocapture",
+          ".ph-no-capture",
+          "[data-ph-no-autocapture]",
+          PRIVATE_ELEMENT_SELECTOR,
+        ],
+        dom_event_allowlist: ["click"],
+        element_allowlist: ["a", "button"],
+        element_attribute_ignorelist: ["aria-label", "id", "name", "value"],
+      },
+      before_send: sanitizePostHogEvent,
+      capture_dead_clicks: {
+        capture_dead_swipes: true,
+        css_selector_ignorelist: [
+          ".ph-no-capture",
+          ".ph-no-deadclick",
+          PRIVATE_ELEMENT_SELECTOR,
+        ],
+        element_attribute_ignorelist: ["aria-label", "id", "name", "value"],
+      },
+      capture_exceptions: {
+        capture_console_errors: false,
+        capture_unhandled_errors: true,
+        capture_unhandled_rejections: true,
+      },
+      capture_heatmaps: true,
+      capture_pageleave: true,
+      capture_pageview: false,
+      capture_performance: {
+        network_timing: false,
+        web_vitals: true,
+        web_vitals_attribution: false,
+      },
+      disable_capture_url_hashes: true,
+      disable_product_tours: true,
+      disable_session_recording: false,
+      disable_surveys: true,
+      disable_web_experiments: true,
+      enable_recording_console_log: false,
+      mask_all_element_attributes: true,
+      mask_all_text: true,
+      mask_personal_data_properties: true,
+      custom_personal_data_properties: [
+        "address",
+        "email",
+        "message",
+        "name",
+        "phone",
+        "token",
+      ],
+      opt_out_capturing_by_default: true,
+      opt_out_persistence_by_default: true,
+      persistence: "localStorage",
+      person_profiles: "never",
+      rageclick: {
+        css_selector_ignorelist: [
+          ".ph-no-capture",
+          ".ph-no-rageclick",
+          PRIVATE_ELEMENT_SELECTOR,
+        ],
+        ignore_text_selection: true,
+      },
+      save_campaign_params: false,
+      save_referrer: false,
+      session_recording: {
+        blockSelector: PRIVATE_ELEMENT_SELECTOR,
+        collectFonts: false,
+        maskAllInputs: true,
+        maskTextSelector: "form, [data-private]",
+        recordBody: false,
+        recordCrossOriginIframes: false,
+        recordHeaders: false,
+        sampleRate: 1,
+        // Pointer trails are recorded even over blocked forms.
+        sampling: { mousemove: false },
+        maskCapturedNetworkRequestFn: sanitizeRecordedRequest,
+      },
+    });
+    initialized = true;
+  }
 
-  for (const name of ["localStorage", "sessionStorage"] as const) {
+  if (posthog.has_opted_out_capturing()) {
+    posthog.opt_in_capturing({ captureEventName: false });
+  }
+
+  posthog.register({ app_name: POSTHOG_APP_NAME, surface: "web" });
+  posthog.startSessionRecording();
+  started = true;
+}
+
+export function stopPostHog() {
+  // Must come first: the SDK flushes buffered replay data while opting out.
+  started = false;
+
+  if (!initialized) {
+    return;
+  }
+
+  for (const stop of [
+    () => posthog.opt_out_capturing(),
+    () => posthog.stopSessionRecording(),
+    // Opt-out clears persistence, not the SDK's in-memory anonymous identity.
+    () => posthog.reset(true),
+  ]) {
     try {
-      const storage = window[name];
-      for (const key of keys) {
-        storage.removeItem(key);
-      }
+      stop();
     } catch {
-      // Consent withdrawal still applies in memory when storage is blocked.
+      // One vendor/storage failure must not skip the other shutdown steps.
     }
   }
 }
 
 export function captureProductEvent<Event extends ProductEventName>(
   eventName: Event,
-  properties: ProductEventMap[Event] = {} as ProductEventMap[Event],
+  properties: ProductEventMap[Event],
 ) {
-  try {
-    if (
-      !analyticsDesired ||
-      !initialized ||
-      !posthogInstance ||
-      posthogInstance.has_opted_out_capturing()
-    ) {
-      return;
-    }
-
-    posthogInstance.capture(eventName, {
-      ...pickAllowedProperties(eventName, properties),
-      app_name: POSTHOG_APP_NAME,
-      surface: "web",
-    });
-  } catch {
-    // Analytics must never break the page, e.g. when the vendor chunk
-    // cannot be fetched on a flaky connection.
+  if (!started || posthog.has_opted_out_capturing()) {
+    return;
   }
+
+  posthog.capture(eventName, {
+    ...pickAllowedProperties(eventName, properties),
+    app_name: POSTHOG_APP_NAME,
+    surface: "web",
+  });
 }
 
 export function capturePageView(pathname: string) {
@@ -453,7 +374,7 @@ export function captureNavigationClick(anchor: HTMLAnchorElement) {
 }
 
 const sanitizePostHogEvent: BeforeSendFn = (captureResult) => {
-  if (!captureResult) {
+  if (!started || !captureResult) {
     return null;
   }
 

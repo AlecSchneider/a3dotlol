@@ -2,23 +2,66 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ANALYTICS_CONSENT_KEY,
+  ANALYTICS_CONSENT_VERSION,
   readAnalyticsConsent,
   readAnalyticsConsentEvent,
   subscribeToAnalyticsConsentStorage,
   writeAnalyticsConsent,
 } from "./analytics";
 
+const DAY_MS = 24 * 60 * 60 * 1_000;
+const now = 200 * DAY_MS;
+const record = (overrides: object = {}) =>
+  JSON.stringify({
+    choice: "accepted",
+    decidedAt: now,
+    version: ANALYTICS_CONSENT_VERSION,
+    ...overrides,
+  });
+
 describe("analytics consent storage synchronization", () => {
-  it("requires renewed consent after the analytics scope expands", () => {
+  it.each([
+    [
+      "a grant for a narrower scope",
+      // Fixed on purpose: lowering the current version must not revive it.
+      record({ version: 2 }),
+    ],
+    [
+      "a choice older than 180 days",
+      record({ decidedAt: now - 180 * DAY_MS - 1 }),
+    ],
+    ["a choice dated in the future", record({ decidedAt: now + 1 })],
+    ["malformed data", "{"],
+  ])("discards %s and asks again", (_label, stored) => {
     const removeItem = vi.fn();
+
+    expect(
+      readAnalyticsConsent({ getItem: () => stored, removeItem }, now),
+    ).toBeNull();
+    expect(removeItem).toHaveBeenCalledWith(ANALYTICS_CONSENT_KEY);
+  });
+
+  it("keeps a choice for 180 days", () => {
+    const stored = record({ decidedAt: now - 180 * DAY_MS });
+
+    expect(
+      readAnalyticsConsent({ getItem: () => stored, removeItem: vi.fn() }, now),
+    ).toBe("accepted");
+  });
+
+  it("deletes an older grant when a withdrawal cannot be saved", () => {
+    const values = new Map([[ANALYTICS_CONSENT_KEY, record()]]);
     const storage = {
-      getItem: () =>
-        JSON.stringify({ choice: "accepted", decidedAt: 1_000, version: 2 }),
-      removeItem,
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem: () => {
+        throw new Error("Storage is full");
+      },
     };
 
-    expect(readAnalyticsConsent(storage, 1_000)).toBeNull();
-    expect(removeItem).toHaveBeenCalledWith(ANALYTICS_CONSENT_KEY);
+    expect(readAnalyticsConsent(storage, now)).toBe("accepted");
+    writeAnalyticsConsent(storage, "declined", now);
+    expect(readAnalyticsConsent(storage, now)).toBeNull();
   });
 
   it("applies consent changes made in another tab", () => {

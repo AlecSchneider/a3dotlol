@@ -7,7 +7,10 @@ export const EMAIL_SIGNUP_CONFIG = {
 
 export function getSignupLocale() {
   const locale = navigator.language.trim();
-  return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(locale)
+  // The backend rejects locales over 35 characters. The locale is optional, so
+  // leave it out rather than let it block a signup or a withdrawal.
+  return locale.length <= 35 &&
+    /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(locale)
     ? locale
     : undefined;
 }

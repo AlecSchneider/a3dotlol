@@ -2,7 +2,6 @@ import Link from "next/link";
 import { type ReactNode } from "react";
 
 import { ArrowIcon } from "~/components/arrow-icon";
-import { ConvexClientProvider } from "~/components/convex-client-provider";
 import { EmailSignupForm } from "~/components/email-signup-form";
 import { GoalRuler } from "~/components/goal-ruler";
 import { JsonLd } from "~/components/json-ld";
@@ -208,9 +207,7 @@ export default function HomePage() {
         </nav>
       </HomeSection>
 
-      <ConvexClientProvider>
-        <EmailSignupForm />
-      </ConvexClientProvider>
+      <EmailSignupForm />
     </main>
   );
 }

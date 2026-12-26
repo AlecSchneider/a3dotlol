@@ -6,8 +6,8 @@ import {
   ANALYTICS_CONSENT_CHANGED_EVENT,
   type AnalyticsConsentChoice,
   readAnalyticsConsentEvent,
+  saveAnalyticsConsent,
   subscribeToAnalyticsConsentStorage,
-  writeAnalyticsConsent,
 } from "~/lib/analytics";
 
 const statusText: Record<AnalyticsConsentChoice | "none", string> = {
@@ -50,20 +50,6 @@ export function AnalyticsPreferences() {
     };
   }, []);
 
-  const saveConsent = (nextConsent: AnalyticsConsentChoice) => {
-    try {
-      writeAnalyticsConsent(window.localStorage, nextConsent);
-    } catch {
-      // The current-page choice still applies if storage is unavailable.
-    }
-
-    window.dispatchEvent(
-      new CustomEvent(ANALYTICS_CONSENT_CHANGED_EVENT, {
-        detail: nextConsent,
-      }),
-    );
-  };
-
   return (
     <div className="border border-[var(--surface-border)] bg-[var(--surface)] p-5">
       <p className="text-sm text-[var(--text-subtle)]">
@@ -73,7 +59,7 @@ export function AnalyticsPreferences() {
         <button
           aria-pressed={consent === "accepted"}
           className={choiceButtonClass}
-          onClick={() => saveConsent("accepted")}
+          onClick={() => saveAnalyticsConsent("accepted")}
           type="button"
         >
           Allow analytics
@@ -81,7 +67,7 @@ export function AnalyticsPreferences() {
         <button
           aria-pressed={consent === "declined"}
           className={choiceButtonClass}
-          onClick={() => saveConsent("declined")}
+          onClick={() => saveAnalyticsConsent("declined")}
           type="button"
         >
           Decline analytics
