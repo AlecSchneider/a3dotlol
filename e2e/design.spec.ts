@@ -38,6 +38,14 @@ test("no route overflows horizontally or hides overflow", async ({ page }) => {
   for (const route of routes) {
     await page.goto(route);
     await settle(page);
+    if (route === "/stack") {
+      await expect(
+        page.getByRole("img", { name: /thumbnail/ }).first(),
+      ).toHaveAttribute(
+        "sizes",
+        "(max-width: 48rem) calc(100vw - 3rem), 42rem",
+      );
+    }
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       const result = await page.evaluate(() => ({

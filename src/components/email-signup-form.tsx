@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { useMutation } from "convex/react";
 
-import { api } from "../../convex/_generated/api";
 import { NoScriptNote } from "~/components/no-script-note";
-import { EMAIL_SIGNUP_CONFIG, getSignupLocale } from "~/lib/email-signup";
-import { readFormString } from "~/lib/form-data";
 import { captureProductEvent } from "~/lib/analytics-gate";
+import { EMAIL_SIGNUP_CONFIG, getSignupLocale } from "~/lib/email-signup";
+import { loadFormClient, preloadFormClient, readFormString } from "~/lib/forms";
 import { useHydrated } from "~/lib/use-hydrated";
 
 type RequestState = {
@@ -25,8 +23,6 @@ export function EmailSignupForm() {
   const [withdrawalState, setWithdrawalState] =
     useState<RequestState>(idleState);
   const hasOpened = useRef(false);
-  const subscribe = useMutation(api.newsletter.subscribe);
-  const withdraw = useMutation(api.newsletter.withdraw);
 
   function handleFormFocus() {
     if (hasOpened.current) {
@@ -34,6 +30,7 @@ export function EmailSignupForm() {
     }
 
     hasOpened.current = true;
+    preloadFormClient();
     captureProductEvent("email_signup_opened", {
       product_key: EMAIL_SIGNUP_CONFIG.productKey,
     });
@@ -70,13 +67,15 @@ export function EmailSignupForm() {
     });
 
     try {
-      await subscribe({
+      const request = {
         ...EMAIL_SIGNUP_CONFIG,
         email,
         locale: getSignupLocale(),
         productUpdates,
         publisherPromotions,
-      });
+      };
+      const { api, client } = await loadFormClient();
+      await client.mutation(api.newsletter.subscribe, request);
 
       form.reset();
       setSignupState({
@@ -112,11 +111,13 @@ export function EmailSignupForm() {
     setWithdrawalState({ message: null, status: "submitting" });
 
     try {
-      await withdraw({
+      const request = {
         ...EMAIL_SIGNUP_CONFIG,
         email,
         locale: getSignupLocale(),
-      });
+      };
+      const { api, client } = await loadFormClient();
+      await client.mutation(api.newsletter.withdraw, request);
 
       form.reset();
       setWithdrawalState({
@@ -288,6 +289,7 @@ export function EmailSignupForm() {
           <form
             className="ph-no-capture mt-5 space-y-4"
             method="post"
+            onFocusCapture={preloadFormClient}
             onSubmit={handleWithdrawal}
           >
             <NoScriptNote />

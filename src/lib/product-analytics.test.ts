@@ -1,83 +1,40 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type TestInitOptions = {
-  advanced_disable_feature_flags?: boolean;
-  autocapture?: unknown;
-  before_send?: (event: unknown) => unknown;
-  capture_dead_clicks?: unknown;
-  capture_exceptions?: unknown;
-  capture_heatmaps?: unknown;
-  capture_pageleave?: unknown;
-  capture_performance?: unknown;
-  disable_capture_url_hashes?: unknown;
-  disable_session_recording?: unknown;
-  mask_all_element_attributes?: unknown;
-  mask_all_text?: unknown;
-  rageclick?: unknown;
-  session_recording?: unknown;
+  before_send: (event: unknown) => unknown;
 };
 
-const posthogMock = vi.hoisted(() => {
-  const state: {
-    initOptions?: TestInitOptions;
-    moduleLoads: number;
-    optedOut: boolean;
-  } = { optedOut: false, moduleLoads: 0 };
-
-  return {
-    capture: vi.fn(),
-    hasOptedOut: vi.fn(() => state.optedOut),
-    init: vi.fn((_token: string, options: typeof state.initOptions) => {
-      state.initOptions = options;
-    }),
-    register: vi.fn(),
-    startSessionRecording: vi.fn(),
-    stopSessionRecording: vi.fn(),
-    optIn: vi.fn(() => {
-      state.optedOut = false;
-    }),
-    optOut: vi.fn(() => {
-      state.optedOut = true;
-    }),
-    state,
-  };
-});
-
-vi.mock("posthog-js", () => {
-  // Counts how many times the browser actually loads the analytics SDK.
-  posthogMock.state.moduleLoads += 1;
-  return {
-    default: {
-      capture: posthogMock.capture,
-      has_opted_out_capturing: posthogMock.hasOptedOut,
-      init: posthogMock.init,
-      opt_in_capturing: posthogMock.optIn,
-      opt_out_capturing: posthogMock.optOut,
-      register: posthogMock.register,
-      startSessionRecording: posthogMock.startSessionRecording,
-      stopSessionRecording: posthogMock.stopSessionRecording,
-    },
-  };
-});
-
-import {
-  captureNavigationClick,
-  captureProductEvent,
-  disableProductAnalytics,
-  enableProductAnalytics,
-} from "./analytics-gate";
+const sdk = {
+  capture: vi.fn(),
+  has_opted_out_capturing: () => false,
+  init: vi.fn<(token: string, options: TestInitOptions) => void>(),
+  opt_out_capturing: vi.fn(),
+  register: vi.fn(),
+  reset: vi.fn(),
+  startSessionRecording: vi.fn(),
+  stopSessionRecording: vi.fn(),
+};
+const loadSdk = vi.fn(() => ({ default: sdk }));
 
 describe("product analytics", () => {
   beforeEach(() => {
+    vi.resetModules();
     vi.clearAllMocks();
-    posthogMock.state.optedOut = false;
+    vi.doMock("posthog-js", loadSdk);
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "test-project-token");
     vi.stubGlobal("window", {
       location: { origin: "https://a3.lol" },
     });
   });
 
-  it("clears persisted PostHog identity without loading the SDK", () => {
+  afterEach(() => {
+    vi.doUnmock("posthog-js");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("clears persisted PostHog identity without loading the SDK", async () => {
+    const { disableProductAnalytics } = await import("./analytics-gate");
     const localRemoveItem = vi.fn();
     const sessionRemoveItem = vi.fn();
 
@@ -89,7 +46,7 @@ describe("product analytics", () => {
 
     disableProductAnalytics();
 
-    expect(posthogMock.state.moduleLoads).toBe(0);
+    expect(loadSdk).not.toHaveBeenCalled();
     expect(localRemoveItem).toHaveBeenCalledWith(
       "ph_test-project-token_posthog",
     );
@@ -99,48 +56,49 @@ describe("product analytics", () => {
   });
 
   it("captures bounded CTA and navigation events after consent", async () => {
+    const {
+      captureNavigationClick,
+      captureProductEvent,
+      disableProductAnalytics,
+      enableProductAnalytics,
+    } = await import("./analytics-gate");
     // The SDK must stay unloaded until a visitor opts in.
-    expect(posthogMock.state.moduleLoads).toBe(0);
+    expect(loadSdk).not.toHaveBeenCalled();
 
     expect(await enableProductAnalytics()).toBe(true);
-    expect(posthogMock.state.moduleLoads).toBe(1);
-    expect(posthogMock.init).toHaveBeenCalledTimes(1);
-    const initOptions = posthogMock.state.initOptions;
-    expect(initOptions?.advanced_disable_feature_flags).toBe(true);
-    expect(posthogMock.init).toHaveBeenCalledWith(
-      "test-project-token",
-      initOptions,
-    );
-    expect(initOptions?.autocapture).toMatchObject({
-      capture_copied_text: false,
-      dom_event_allowlist: ["click"],
-      element_allowlist: ["a", "button"],
+    expect(loadSdk).toHaveBeenCalledOnce();
+    const [token, initOptions] = sdk.init.mock.calls[0]!;
+    expect(token).toBe("test-project-token");
+    expect(initOptions).toMatchObject({
+      advanced_disable_feature_flags: true,
+      autocapture: {
+        capture_copied_text: false,
+        dom_event_allowlist: ["click"],
+        element_allowlist: ["a", "button"],
+      },
+      capture_dead_clicks: { capture_dead_swipes: true },
+      capture_exceptions: { capture_console_errors: false },
+      capture_heatmaps: true,
+      capture_pageleave: true,
+      capture_performance: { network_timing: false, web_vitals: true },
+      disable_capture_url_hashes: true,
+      disable_session_recording: false,
+      mask_all_element_attributes: true,
+      mask_all_text: true,
+      rageclick: { ignore_text_selection: true },
+      session_recording: {
+        maskAllInputs: true,
+        recordBody: false,
+        recordHeaders: false,
+      },
     });
-    expect(initOptions?.capture_dead_clicks).toBeTypeOf("object");
-    expect(initOptions?.capture_exceptions).toBeTypeOf("object");
-    expect(initOptions?.capture_heatmaps).toBe(true);
-    expect(initOptions?.capture_pageleave).toBe(true);
-    expect(initOptions?.capture_performance).toMatchObject({
-      network_timing: false,
-      web_vitals: true,
-    });
-    expect(initOptions?.disable_capture_url_hashes).toBe(true);
-    expect(initOptions?.disable_session_recording).toBe(false);
-    expect(initOptions?.mask_all_element_attributes).toBe(true);
-    expect(initOptions?.mask_all_text).toBe(true);
-    expect(initOptions?.rageclick).toBeTypeOf("object");
-    expect(initOptions?.session_recording).toMatchObject({
-      maskAllInputs: true,
-      recordBody: false,
-      recordHeaders: false,
-    });
-    expect(posthogMock.register).toHaveBeenCalledWith({
+    expect(sdk.register).toHaveBeenCalledWith({
       app_name: "a3dotlol",
       surface: "web",
     });
-    expect(posthogMock.startSessionRecording).toHaveBeenCalledTimes(1);
+    expect(sdk.startSessionRecording).toHaveBeenCalledOnce();
 
-    const sanitized = initOptions?.before_send?.({
+    const sanitized = initOptions.before_send({
       $set: { $initial_current_url: "https://a3.lol/?email=private" },
       event: "$pageview",
       properties: {
@@ -159,7 +117,7 @@ describe("product analytics", () => {
         utm_campaign: "private-query-value",
       },
       uuid: "01a28b4e-22c5-4f43-9814-444c017a87b9",
-    }) as { properties?: Record<string, unknown>; $set?: unknown } | null;
+    });
 
     expect(sanitized).toEqual({
       event: "$pageview",
@@ -188,7 +146,7 @@ describe("product analytics", () => {
       }),
     );
 
-    expect(posthogMock.capture).toHaveBeenNthCalledWith(
+    expect(sdk.capture).toHaveBeenNthCalledWith(
       1,
       "primary call to action clicked",
       {
@@ -198,52 +156,44 @@ describe("product analytics", () => {
         surface: "web",
       },
     );
-    expect(posthogMock.capture).toHaveBeenNthCalledWith(
-      2,
-      "navigation link clicked",
-      {
-        app_name: "a3dotlol",
-        destination_host: "www.youtube.com",
-        destination_type: "external",
-        placement: "hero",
-        surface: "web",
-      },
-    );
+    expect(sdk.capture).toHaveBeenNthCalledWith(2, "navigation link clicked", {
+      app_name: "a3dotlol",
+      destination_host: "www.youtube.com",
+      destination_type: "external",
+      placement: "hero",
+      surface: "web",
+    });
 
     captureProductEvent("analytics consent accepted", {
       unexpected: "never send this",
     } as never);
-    expect(posthogMock.capture).toHaveBeenLastCalledWith(
-      "analytics consent accepted",
-      {
-        app_name: "a3dotlol",
-        surface: "web",
-      },
-    );
+    expect(sdk.capture).toHaveBeenLastCalledWith("analytics consent accepted", {
+      app_name: "a3dotlol",
+      surface: "web",
+    });
 
     disableProductAnalytics();
-    expect(posthogMock.stopSessionRecording).toHaveBeenCalledTimes(1);
+    expect(sdk.stopSessionRecording).toHaveBeenCalledOnce();
     captureProductEvent("analytics consent accepted");
-    expect(posthogMock.capture).toHaveBeenCalledTimes(3);
+    expect(sdk.capture).toHaveBeenCalledTimes(3);
 
     // Re-enabling must neither reload the SDK nor re-initialize it.
-    await enableProductAnalytics();
-    expect(posthogMock.state.moduleLoads).toBe(1);
-    expect(posthogMock.init).toHaveBeenCalledTimes(1);
+    expect(await enableProductAnalytics()).toBe(true);
+    expect(loadSdk).toHaveBeenCalledOnce();
+    expect(sdk.init).toHaveBeenCalledOnce();
   });
 
   it("keeps automatic diagnostics useful while removing content and URL data", async () => {
     vi.stubGlobal("document", {
       scripts: [{ src: "https://a3.lol/_next/app.js?token=private" }],
     });
-    await enableProductAnalytics();
+    const { enableProductAnalytics } = await import("./analytics-gate");
+    expect(await enableProductAnalytics()).toBe(true);
 
-    const initOptions = posthogMock.state.initOptions;
-    const beforeSend = initOptions?.before_send;
+    const beforeSend = sdk.init.mock.calls[0]![1].before_send;
 
-    expect(beforeSend).toBeTypeOf("function");
     expect(
-      beforeSend?.({
+      beforeSend({
         event: "$autocapture",
         properties: {
           $current_url: "https://a3.lol/contact?email=private#secret",
@@ -293,7 +243,7 @@ describe("product analytics", () => {
       }),
     );
 
-    const heatmapResult = beforeSend?.({
+    const heatmapResult = beforeSend({
       event: "$$heatmap",
       properties: {
         $heatmap_data: {
@@ -314,7 +264,7 @@ describe("product analytics", () => {
       surface: "web",
     });
 
-    const exceptionResult = beforeSend?.({
+    const exceptionResult = beforeSend({
       event: "$exception",
       properties: {
         $exception_list: [

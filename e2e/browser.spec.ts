@@ -21,25 +21,7 @@ test.beforeEach(async ({ context, baseURL }) => {
     }
     return route.abort();
   });
-  await context.routeWebSocket(/.*/, (socket) => {
-    socket.onMessage((data) => {
-      const message = JSON.parse(String(data)) as {
-        type: string;
-        requestId?: number;
-      };
-      if (message.type === "Action") {
-        socket.send(
-          JSON.stringify({
-            type: "ActionResponse",
-            requestId: message.requestId,
-            success: false,
-            result: "Simulated service failure",
-            logLines: [],
-          }),
-        );
-      }
-    });
-  });
+  await context.routeWebSocket(/.*/, () => undefined);
 });
 
 test("hydrated navigation works without page errors or horizontal overflow", async ({
@@ -123,27 +105,31 @@ test("analytics stays off until consent, and withdrawal persists across navigati
   ).toMatchObject({ choice: "declined" });
 });
 
-test("analytics code is downloaded only after acceptance", async ({
+test("prefetch leaves analytics until acceptance and Convex until form focus", async ({
   page,
   request,
   baseURL,
 }) => {
-  const scripts = new Set<string>();
+  const scripts = new Map<string, Promise<string>>();
   page.on("request", (sent) => {
     const url = new URL(sent.url());
-    if (url.origin === baseURL && url.pathname.endsWith(".js")) {
-      scripts.add(url.href);
+    if (
+      url.origin === baseURL &&
+      url.pathname.endsWith(".js") &&
+      !scripts.has(url.href)
+    ) {
+      scripts.set(
+        url.href,
+        request.get(url.href).then((response) => response.text()),
+      );
     }
   });
-  // The ingestion host is set in product-analytics, next to the event filters.
-  const analyticsDownloaded = async () => {
-    const sources = await Promise.all(
-      [...scripts].map(async (url) => (await request.get(url)).text()),
+  const downloaded = async (marker: string) =>
+    (await Promise.all(scripts.values())).some((source) =>
+      source.includes(marker),
     );
-    return sources.some((source) =>
-      source.includes("https://eu.i.posthog.com"),
-    );
-  };
+  const analyticsDownloaded = () => downloaded("https://eu.i.posthog.com");
+  const convexDownloaded = () => downloaded("ConvexReactClient");
 
   await page.goto("/");
   const accept = page.getByRole("button", { name: "Accept analytics" });
@@ -155,6 +141,9 @@ test("analytics code is downloaded only after acceptance", async ({
 
   await accept.click();
   await expect.poll(analyticsDownloaded).toBe(true);
+  expect(await convexDownloaded()).toBe(false);
+  await page.getByLabel("Email address", { exact: true }).focus();
+  await expect.poll(convexDownloaded).toBe(true);
 });
 
 test("a withdrawal that cannot be saved still ends analytics for later visits", async ({
@@ -292,9 +281,32 @@ test.describe("without JavaScript", () => {
   });
 });
 
-test("contact validates required fields and recovers from a mocked backend failure", async ({
+test("contact validates, recovers from failure and reuses the connection on support", async ({
   page,
 }) => {
+  let connections = 0;
+  let submissions = 0;
+  await page.routeWebSocket(/.*/, (socket) => {
+    connections++;
+    socket.onMessage((data) => {
+      const message = JSON.parse(String(data)) as {
+        type: string;
+        requestId: number;
+      };
+      if (message.type !== "Action") return;
+      const success = ++submissions > 1;
+      socket.send(
+        JSON.stringify({
+          type: "ActionResponse",
+          requestId: message.requestId,
+          success,
+          result: success ? { status: "sent" } : "Simulated service failure",
+          logLines: [],
+        }),
+      );
+    });
+  });
+
   await page.goto("/contact");
   await page
     .getByRole("button", { name: "Decline analytics", exact: true })
@@ -305,20 +317,32 @@ test("contact validates required fields and recovers from a mocked backend failu
       .getByLabel("Email", { exact: true })
       .evaluate((input: HTMLInputElement) => input.validity.valueMissing),
   ).toBe(true);
-  await page
-    .getByLabel("Email", { exact: true })
-    .fill("browser-test@example.com");
-  await page
-    .getByLabel("Message", { exact: true })
-    .fill("Synthetic local browser test");
-  await page.getByRole("button", { name: "send message" }).click();
+  const email = page.getByLabel("Email", { exact: true });
+  const message = page.getByLabel("Message", { exact: true });
+  const send = page.getByRole("button", { name: "send message" });
+  const fillForm = async () => {
+    await email.fill("browser-test@example.com");
+    await message.fill("Synthetic local browser test");
+  };
+  await fillForm();
+  expect(connections).toBe(0);
+  await send.click();
   await expect(page.getByRole("status")).toContainText(
     "The message could not be sent.",
   );
+  await expect(send).toBeEnabled();
+  await expect(message).toHaveValue("Synthetic local browser test");
+  await send.click();
+  await expect(page.getByRole("status")).toContainText("your message was sent");
+  await expect(message).toHaveValue("");
+
+  await page.getByRole("link", { name: "support", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "send message" }),
-  ).toBeEnabled();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
-    "Synthetic local browser test",
-  );
+    page.getByRole("heading", { name: "Support request" }),
+  ).toBeVisible();
+  await fillForm();
+  await send.click();
+  await expect(page.getByRole("status")).toContainText("your message was sent");
+  expect(submissions).toBe(3);
+  expect(connections).toBe(1);
 });
