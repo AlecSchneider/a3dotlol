@@ -7,7 +7,7 @@ import { useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { NoScriptNote } from "~/components/no-script-note";
 import { readFormString } from "~/lib/form-data";
-import { captureProductEvent } from "~/lib/product-analytics";
+import { captureProductEvent } from "~/lib/analytics-gate";
 import { useHydrated } from "~/lib/use-hydrated";
 
 type FormState = {

@@ -6,7 +6,10 @@ comparable across surfaces. Every analytics event from this repository includes
 `app_name: "a3dotlol"` so it remains separate from other products in the
 shared project.
 
-No PostHog code is initialized before a visitor accepts analytics. The web SDK
+No PostHog code is downloaded or initialized before a visitor accepts analytics.
+Pages import only `src/lib/analytics-gate.ts`. After acceptance it loads
+`src/lib/product-analytics.ts`, which holds the SDK, its setup and the event
+filters. The web SDK
 uses EU ingestion, local-storage persistence, anonymous events, manual funnel
 events, privacy-filtered click autocapture, heatmaps, rage/dead-click detection,
 page-exit and scroll metrics, Core Web Vitals, unhandled browser error metadata,
@@ -24,9 +27,14 @@ All input values are masked, all automatically captured text and element
 attributes are masked, replay URLs are reduced to origin and path, and the
 final event filter removes query strings, fragments, raw error messages, source
 context, and unexpected properties before upload. Withdrawing consent stops
-recording, opts the SDK out, and resets its local anonymous state. Consent policy
+recording, opts the SDK out, and resets its local anonymous state. From that
+moment the event filter also drops everything the SDK captures, including replay
+data it still holds in memory, even if the SDK cannot save its own opt-out.
+Events already queued for upload before the withdrawal may still be sent. Consent policy
 version 3 requires a fresh choice from visitors who accepted the earlier,
-narrower configuration.
+narrower configuration. If the browser cannot save a new choice, the site deletes
+any older one, so a withdrawn grant does not take effect again. If storage blocks
+the deletion too, the new choice lasts only until the page is reloaded.
 
 ## Event taxonomy
 

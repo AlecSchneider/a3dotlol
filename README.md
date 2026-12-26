@@ -35,6 +35,9 @@ They use an inert Convex URL and synthetic analytics token; browser HTTP and
 WebSocket transports are intercepted so no form data or analytics reaches a
 provider. The suite covers redirect status/headers/query handling, navigation,
 consent and withdrawal, signup validation, and contact error recovery.
+Redirect and response-header checks use no browser page, so they run once, in
+desktop Chromium. The PostHog SDK contract skips mobile Chromium, which shares
+that engine.
 Reports are in `playwright-report/`; failure traces are in `test-results/`.
 The E2E build replaces local `.next` output: never deploy that test artifact;
 release builds must be rebuilt with the authorized deployment configuration.

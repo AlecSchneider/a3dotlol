@@ -29,7 +29,7 @@ import {
   captureProductEvent,
   disableProductAnalytics,
   enableProductAnalytics,
-} from "./product-analytics";
+} from "./analytics-gate";
 
 describe("product analytics consent race", () => {
   it("does not initialize or opt in after consent is withdrawn", async () => {

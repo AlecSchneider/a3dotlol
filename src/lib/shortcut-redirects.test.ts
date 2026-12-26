@@ -1,29 +1,13 @@
 // @vitest-environment node
-import { NextRequest } from "next/server";
 // Next 16.3.5 still exports the legacy helper name despite its Proxy docs.
 import { unstable_doesMiddlewareMatch as unstable_doesProxyMatch } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
-import { proxy, config } from "../proxy";
-import { shortcutDestination, shortcutRedirects } from "./shortcut-redirects";
-import { securityHeaders } from "./security-headers";
+import { config } from "../proxy";
+import { shortcutDestination } from "./shortcut-redirects";
 
+// e2e/redirects.spec.ts checks every shortcut's destination, status and headers
+// against the real server.
 describe("shortcut redirects", () => {
-  for (const [path, target] of shortcutRedirects) {
-    it(`preserves ${path}'s destination, status and security headers`, () => {
-      expect(
-        unstable_doesProxyMatch({ config, nextConfig: {}, url: path }),
-      ).toBe(true);
-      const response = proxy(new NextRequest(`https://a3.lol${path}`));
-      expect(response.status).toBe(307);
-      expect(response.headers.get("location")).toBe(
-        new URL(target, "https://a3.lol").href,
-      );
-      for (const [key, value] of Object.entries(securityHeaders)) {
-        expect(response.headers.get(key)).toBe(value);
-      }
-    });
-  }
-
   it("preserves duplicate queries without overriding fixed destination values", () => {
     const url = shortcutDestination(
       new URL("https://a3.lol/youtube?tag=a&tag=b&sub_confirmation=0"),

@@ -21,24 +21,28 @@ for (const [path, target] of shortcutRedirects) {
     request,
     baseURL,
   }) => {
+    const expected = new URL(target, baseURL);
+    const fixedKeys = [...new Set(expected.searchParams.keys())];
+    const query = new URLSearchParams("tag=one&tag=two");
+    // A caller must not be able to replace a fixed destination value.
+    for (const key of fixedKeys) query.set(key, "caller");
+
     for (const method of ["GET", "HEAD", "POST"]) {
-      const response = await request.fetch(
-        `${path}?tag=one&tag=two&sub_confirmation=0`,
-        {
-          method,
-          maxRedirects: 0,
-        },
-      );
+      const response = await request.fetch(`${path}?${query.toString()}`, {
+        method,
+        maxRedirects: 0,
+      });
       expect(response.status()).toBe(307);
       const destination = new URL(response.headers().location!, baseURL);
-      const expected = new URL(target, baseURL);
       expect(destination.origin + destination.pathname).toBe(
         expected.origin + expected.pathname,
       );
       expect(destination.searchParams.getAll("tag")).toEqual(["one", "two"]);
-      expect(destination.searchParams.get("sub_confirmation")).toBe(
-        expected.searchParams.get("sub_confirmation") ?? "0",
-      );
+      for (const key of fixedKeys) {
+        expect(destination.searchParams.getAll(key)).toEqual(
+          expected.searchParams.getAll(key),
+        );
+      }
       for (const [key, value] of Object.entries(securityHeaders)) {
         expect(response.headers()[key.toLowerCase()]).toBe(value);
       }

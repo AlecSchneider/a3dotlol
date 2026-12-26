@@ -59,7 +59,7 @@ export function readAnalyticsConsentEvent(
 }
 
 export function writeAnalyticsConsent(
-  storage: Pick<Storage, "setItem">,
+  storage: Pick<Storage, "removeItem" | "setItem">,
   choice: AnalyticsConsentChoice,
   now = Date.now(),
 ) {
@@ -69,7 +69,26 @@ export function writeAnalyticsConsent(
     version: ANALYTICS_CONSENT_VERSION,
   };
 
-  storage.setItem(ANALYTICS_CONSENT_KEY, JSON.stringify(value));
+  try {
+    storage.setItem(ANALYTICS_CONSENT_KEY, JSON.stringify(value));
+  } catch {
+    // A withdrawal that cannot be saved must not leave an older grant behind,
+    // or analytics would start again on the next visit.
+    storage.removeItem(ANALYTICS_CONSENT_KEY);
+  }
+}
+
+// Saves a choice and applies it to every consent control in this window.
+export function saveAnalyticsConsent(choice: AnalyticsConsentChoice) {
+  try {
+    writeAnalyticsConsent(window.localStorage, choice);
+  } catch {
+    // The current-page choice still applies if storage is unavailable.
+  }
+
+  window.dispatchEvent(
+    new CustomEvent(ANALYTICS_CONSENT_CHANGED_EVENT, { detail: choice }),
+  );
 }
 
 type AnalyticsConsentStorageTarget = {

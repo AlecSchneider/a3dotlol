@@ -5,19 +5,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import {
-  ANALYTICS_CONSENT_CHANGED_EVENT,
   type AnalyticsConsentChoice,
-  readAnalyticsConsentEvent,
-  subscribeToAnalyticsConsentStorage,
-  writeAnalyticsConsent,
+  saveAnalyticsConsent,
 } from "~/lib/analytics";
 import {
   captureNavigationClick,
   capturePageView,
-  captureProductEvent,
-  disableProductAnalytics,
-  enableProductAnalytics,
-} from "~/lib/product-analytics";
+  resumeProductAnalytics,
+  watchAnalyticsConsent,
+} from "~/lib/analytics-gate";
 
 // undefined: storage has not been read yet. null: no active choice.
 type ConsentState = AnalyticsConsentChoice | null | undefined;
@@ -30,62 +26,17 @@ export function AnalyticsConsent() {
   const pathname = usePathname();
   const [consent, setConsent] = useState<ConsentState>(undefined);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const handleConsentChanged = (event: Event) => {
-      const nextConsent = readAnalyticsConsentEvent(event);
-      if (nextConsent) {
-        void (async () => {
-          if (nextConsent === "accepted") {
-            const enabled = await enableProductAnalytics();
-
-            if (!cancelled && enabled) {
-              captureProductEvent("analytics consent accepted");
-            }
-          } else {
-            disableProductAnalytics();
-          }
-        })();
-
-        setConsent(nextConsent);
-      }
-    };
-
-    const unsubscribeFromStorage = subscribeToAnalyticsConsentStorage(
-      window,
-      setConsent,
-    );
-    window.addEventListener(
-      ANALYTICS_CONSENT_CHANGED_EVENT,
-      handleConsentChanged,
-    );
-    return () => {
-      cancelled = true;
-      unsubscribeFromStorage();
-      window.removeEventListener(
-        ANALYTICS_CONSENT_CHANGED_EVENT,
-        handleConsentChanged,
-      );
-    };
-  }, []);
+  useEffect(() => watchAnalyticsConsent(setConsent), []);
 
   useEffect(() => {
-    // Disabling before the stored choice is known would erase the anonymous
-    // identity of a visitor who has already accepted.
-    if (consent === undefined) {
+    if (consent !== "accepted") {
       return;
     }
 
     let cancelled = false;
 
     void (async () => {
-      if (consent !== "accepted") {
-        disableProductAnalytics();
-        return;
-      }
-
-      const enabled = await enableProductAnalytics();
+      const enabled = await resumeProductAnalytics();
 
       if (cancelled || !enabled) {
         return;
@@ -122,20 +73,6 @@ export function AnalyticsConsent() {
     };
   }, [consent]);
 
-  const updateConsent = (nextConsent: AnalyticsConsentChoice) => {
-    try {
-      writeAnalyticsConsent(window.localStorage, nextConsent);
-    } catch {
-      // The current-page choice still applies if storage is unavailable.
-    }
-
-    window.dispatchEvent(
-      new CustomEvent(ANALYTICS_CONSENT_CHANGED_EVENT, {
-        detail: nextConsent,
-      }),
-    );
-  };
-
   return (
     <>
       {consent === null ? (
@@ -161,14 +98,14 @@ export function AnalyticsConsent() {
             <div className="grid grid-cols-2 gap-2 sm:max-w-md">
               <button
                 className={choiceButtonClass}
-                onClick={() => updateConsent("accepted")}
+                onClick={() => saveAnalyticsConsent("accepted")}
                 type="button"
               >
                 Accept analytics
               </button>
               <button
                 className={choiceButtonClass}
-                onClick={() => updateConsent("declined")}
+                onClick={() => saveAnalyticsConsent("declined")}
                 type="button"
               >
                 Decline analytics

@@ -10,7 +10,7 @@ vi.mock("posthog-js", () => {
 import {
   disableProductAnalytics,
   enableProductAnalytics,
-} from "./product-analytics";
+} from "./analytics-gate";
 
 describe("product analytics load failure", () => {
   it("fails closed without rejecting into page code", async () => {

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { otherApps } from "../src/lib/ledger";
 import { heatmapRoutes } from "../src/lib/public-routes";
 
 test.beforeEach(async ({ context, baseURL }) => {
@@ -122,6 +123,62 @@ test("analytics stays off until consent, and withdrawal persists across navigati
   ).toMatchObject({ choice: "declined" });
 });
 
+test("analytics code is downloaded only after acceptance", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const scripts = new Set<string>();
+  page.on("request", (sent) => {
+    const url = new URL(sent.url());
+    if (url.origin === baseURL && url.pathname.endsWith(".js")) {
+      scripts.add(url.href);
+    }
+  });
+  // The ingestion host is set in product-analytics, next to the event filters.
+  const analyticsDownloaded = async () => {
+    const sources = await Promise.all(
+      [...scripts].map(async (url) => (await request.get(url)).text()),
+    );
+    return sources.some((source) =>
+      source.includes("https://eu.i.posthog.com"),
+    );
+  };
+
+  await page.goto("/");
+  const accept = page.getByRole("button", { name: "Accept analytics" });
+  await expect(accept).toBeVisible();
+  // Includes the code Next prefetches for linked pages.
+  await page.waitForLoadState("networkidle");
+  expect(scripts.size).toBeGreaterThan(0);
+  expect(await analyticsDownloaded()).toBe(false);
+
+  await accept.click();
+  await expect.poll(analyticsDownloaded).toBe(true);
+});
+
+test("a withdrawal that cannot be saved still ends analytics for later visits", async ({
+  page,
+}) => {
+  await page.goto("/cookies");
+  const status = page.getByTestId("analytics-consent-status");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect(status).toContainText("analytics is allowed");
+  await page.evaluate(() => {
+    Object.defineProperty(Storage.prototype, "setItem", {
+      value: () => {
+        throw new DOMException("Storage is full", "QuotaExceededError");
+      },
+    });
+  });
+  await page
+    .getByRole("button", { name: "Decline analytics", exact: true })
+    .click();
+  await expect(status).toContainText("analytics is declined");
+  await page.reload();
+  await expect(status).toContainText("no choice has been saved");
+});
+
 test("signup purposes start unchecked and block submission without explicit choice", async ({
   page,
 }) => {
@@ -136,9 +193,16 @@ test("signup purposes start unchecked and block submission without explicit choi
     .getByLabel("Email address", { exact: true })
     .fill("browser-test@example.com");
   await page.getByRole("button", { name: "save email choices" }).click();
-  await expect(
-    page.getByText("Choose at least one type of email update."),
-  ).toBeVisible();
+
+  const purposes = page.getByRole("group", { name: "Email purposes" });
+  const productUpdates = purposes.getByRole("checkbox").first();
+  await expect(purposes.getByRole("alert")).toHaveText(
+    "Choose at least one type of email update.",
+  );
+  await expect(productUpdates).toBeFocused();
+  await productUpdates.check();
+  await expect(purposes.getByRole("alert")).toHaveCount(0);
+
   await page.getByText("Withdraw both email consents", { exact: true }).click();
   await expect(page.getByLabel("Registered email address")).toBeVisible();
 });
@@ -149,14 +213,7 @@ test.describe("without JavaScript", () => {
   test("other apps are linked and match the structured data", async ({
     page,
   }) => {
-    const apps = [
-      {
-        name: "Festival2Playlist",
-        url: "https://www.festival2playlist.com/",
-      },
-      { name: "SongGuessr", url: "https://songguessr-theta.vercel.app/" },
-      { name: "ChadGPT", url: "https://www.chad-gpt.ai/" },
-    ];
+    const apps = otherApps.map(({ href, name }) => ({ name, url: href }));
     await page.goto("/");
     const section = page.getByRole("region", { name: "Other apps" });
     await expect(section).toHaveAttribute("id", "other-apps");

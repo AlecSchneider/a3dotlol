@@ -20,8 +20,18 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    {
+      name: "mobile-chromium",
+      // Neither spec depends on the viewport, and the engine is the same.
+      testIgnore: ["**/redirects.spec.ts", "**/posthog-sdk.contract.spec.ts"],
+      use: { ...devices["Pixel 7"] },
+    },
+    {
+      name: "webkit",
+      // Redirect checks are plain HTTP requests without a browser page.
+      testIgnore: "**/redirects.spec.ts",
+      use: { ...devices["Desktop Safari"] },
+    },
   ],
   webServer: {
     command: `pnpm run build && pnpm run start --hostname 127.0.0.1 --port ${port}`,
