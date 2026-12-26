@@ -40,6 +40,10 @@ export default function AboutPage() {
           project of building this website, and now I will build more and more
           projects to start generating revenue.
         </p>
+        <p>
+          The home page has the earnings ledger and{" "}
+          <Link href="/#other-apps">my other apps</Link>.
+        </p>
       </section>
 
       <section>

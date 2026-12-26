@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 
+import { otherApps } from "~/lib/ledger";
+
 export const siteConfig = {
   description:
-    "Follow Alec Schneider building vibe-coded apps live on YouTube, explore the tools behind them, and track the challenge to earn €100,000 from apps.",
+    "Alec Schneider builds vibe-coded apps live on YouTube, aiming to earn €100,000 from them. See the earnings ledger, more apps and the tools behind a3.lol.",
   name: "a3.lol",
-  title: "Alec Schneider — Vibe Coding Apps & Live Builds",
+  title: "Alec Schneider — Vibe Coding My Way to €100,000",
   url: "https://a3.lol",
 } as const;
 
@@ -95,6 +97,22 @@ export const homeJsonLd = {
       publisher: {
         "@id": `${siteConfig.url}/#organization`,
       },
+    },
+    {
+      "@type": "ItemList",
+      "@id": `${siteConfig.url}/#other-apps`,
+      name: "Other apps",
+      itemListElement: otherApps.map((app, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        item: {
+          "@type": "CreativeWork",
+          name: app.name,
+          description: app.description,
+          url: app.href,
+          creator: { "@id": `${siteConfig.url}/#alec-schneider` },
+        },
+      })),
     },
   ],
 } as const;
